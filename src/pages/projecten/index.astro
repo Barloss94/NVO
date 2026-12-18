@@ -1,5 +1,9 @@
 ---
 import Site from '../../layouts/Site.astro';
 import Section from '../../components/Section.astro';
+import Portfolio from '../../components/Portfolio';
+import {getCollection} from 'astro:content';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+const projects=(await getCollection('projects',({data})=>data.approved)).map(({id,data})=>({id,...data}));
 ---
-<Site title="Projecten"><Section><h1>Projecten</h1><p class="my-6">De portfolio wordt gevuld met goedgekeurde projecten en referenties.</p></Section></Site>
+<Site title="Projecten"><Section dark><p class="nvo-label text-nvo-teal">Portfolio</p><h1 class="my-6">Mobiliteit in de praktijk.</h1><p class="text-xl max-w-2xl">Ontdek projecten op het gebied van bouw, infrastructuur en evenementen.</p></Section><Section><Portfolio client:load projects={projects} base={base}/></Section></Site>
