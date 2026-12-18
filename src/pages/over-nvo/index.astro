@@ -1,5 +1,8 @@
 ---
 import Site from '../../layouts/Site.astro';
 import Section from '../../components/Section.astro';
+import Card from '../../components/Card.astro';
+import Button from '../../components/Button.astro';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 ---
-<Site title="Over NVO"><Section><h1>Over NVO</h1><p class="my-6">Mobiliteit met zekerheid.</p></Section></Site>
+<Site title="Over NVO"><Section dark><p class="nvo-label text-nvo-teal">Over NVO</p><h1 class="my-6 max-w-5xl">Mobiliteit met zekerheid.</h1><p class="max-w-2xl text-xl text-nvo-steel">Een professionele aanpak van mobiliteitsvraagstukken.</p></Section><Section><div class="grid gap-8 md:grid-cols-2"><div><h2>Onze missie</h2><p class="mt-5">Bijdragen aan veilige, bereikbare en beheersbare mobiliteit.</p></div><div><h2>Onze visie</h2><p class="mt-5">Mobiliteit vraagt om samenwerking, voorbereiding en aandacht voor de omgeving.</p></div></div></Section><Section dark><h2 class="mb-8">Onze kernwaarden</h2><div class="grid gap-5 md:grid-cols-2"><Card><h3 class="text-2xl mb-3">Veiligheid</h3><p>Veiligheid als uitgangspunt bij iedere mobiliteitsopgave.</p></Card><Card><h3 class="text-2xl mb-3">Betrouwbaarheid</h3><p>Heldere afspraken en aandacht voor de uitvoering.</p></Card><Card><h3 class="text-2xl mb-3">Samenwerking</h3><p>Afstemming met opdrachtgevers en betrokken partijen.</p></Card><Card><h3 class="text-2xl mb-3">Flexibiliteit</h3><p>Een aanpak die aansluit op de situatie en omgeving.</p></Card></div></Section><Section><h2>Kwaliteit en veiligheid</h2><p class="mt-5">Aandacht voor voorbereiding, duidelijke afspraken en een zorgvuldige uitvoering.</p></Section><Section dark><h2>De mensen achter NVO</h2><p class="mt-5">Goedgekeurde profielen, bedrijfshistorie en partnerinformatie worden hier toegevoegd.</p></Section></Site>
