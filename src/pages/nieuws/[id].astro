@@ -1,0 +1,9 @@
+---
+import Site from '../../layouts/Site.astro';
+import Section from '../../components/Section.astro';
+import {news} from '../../data/demo';
+export function getStaticPaths(){return news.map(item=>({params:{id:item.id},props:{item}}));}
+const {item}=Astro.props;
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+---
+<Site title={item.title}><Section dark><p class="nvo-label text-nvo-teal">Demonstratie</p><h1 class="my-5">{item.title}</h1><p>{item.summary}</p></Section><Section><p class="mb-5">{item.date}</p><h2>Achtergrond</h2><p class="my-5">{item.summary} In dit fictieve redactionele voorbeeld staat de praktische voorbereiding centraal.</p><h2>In de praktijk</h2><p class="my-5">Een heldere inventarisatie, goede afstemming en evaluatie vormen de basis voor een passende aanpak.</p><p class="mt-8">Dit is fictieve demonstratie-inhoud, geen actuele publicatie.</p></Section></Site>

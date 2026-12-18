@@ -1,7 +1,7 @@
 ---
 import Site from '../../layouts/Site.astro';
 import Section from '../../components/Section.astro';
-import Card from '../../components/Card.astro';
-import Button from '../../components/Button.astro';
+import {jobs} from '../../data/demo';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 ---
-<Site title="Werken bij"><Section dark><p class="nvo-label text-nvo-teal">Werken bij NVO</p><h1 class="my-6">Maak het verschil op de weg.</h1><p class="text-xl max-w-2xl">Werk samen aan verkeersveiligheid, met verantwoordelijkheid, professionaliteit en teamgeest.</p></Section><Section><h2 class="mb-8">Ontdek onze functies</h2><div class="grid gap-6 md:grid-cols-3">{[['Beroepsverkeersregelaar','Begeleid verkeersstromen en draag bij aan een veilige omgeving.'],['Verkeersbegeleider','Ondersteun de mobiliteitsorganisatie bij projecten en evenementen.'],['Verkeerscoördinator','Stem de uitvoering en inzet van medewerkers op elkaar af.']].map(([title,description])=><Card><h3 class="text-xl mb-4">{title}</h3><p>{description}</p></Card>)}</div></Section><Section dark><h2>Ontwikkel je talent</h2><p class="my-6 max-w-2xl">Ervaring is welkom, maar ook motivatie en bereidheid om te leren zijn belangrijk. NVO biedt mogelijkheden voor opleiding en ontwikkeling.</p><Button href="mailto:info@nvo.academy">Informeer naar mogelijkheden</Button></Section></Site>
+<Site title="Werken bij NVO"><Section dark><h1>Werken bij NVO</h1><p class="mt-4">Demonstratie-inhoud ter beoordeling van de nieuwe website.</p></Section><Section><div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{jobs.map(item=><article class="nvo-card flex flex-col gap-4"><p class="nvo-label text-nvo-teal-dark">Demonstratievacature</p><h2 class="text-2xl">{item.title}</h2><p>{item.summary}</p><p>{item.region} · {item.hours}</p><a class="nvo-button nvo-button--text mt-auto" href={base+'/werken-bij/'+item.id+'/'}>Lees meer</a></article>)}</div></Section></Site>

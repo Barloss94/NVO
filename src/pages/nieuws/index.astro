@@ -1,5 +1,7 @@
 ---
 import Site from '../../layouts/Site.astro';
 import Section from '../../components/Section.astro';
+import {news} from '../../data/demo';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 ---
-<Site title="Nieuws"><Section><h1>Nieuws</h1><p class="my-6">Goedgekeurde nieuwsberichten worden hier opgenomen.</p></Section></Site>
+<Site title="Nieuws en inzichten"><Section dark><h1>Nieuws en inzichten</h1><p class="mt-4">Demonstratie-inhoud ter beoordeling van de nieuwe website.</p></Section><Section><div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{news.map(item=><article class="nvo-card flex flex-col gap-4"><p class="nvo-label text-nvo-teal-dark">Demonstratieartikel</p><h2 class="text-2xl">{item.title}</h2><p>{item.summary}</p><p>{item.date}</p><a class="nvo-button nvo-button--text mt-auto" href={base+'/nieuws/'+item.id+'/'}>Lees meer</a></article>)}</div></Section></Site>
