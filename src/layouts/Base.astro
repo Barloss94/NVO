@@ -1,0 +1,7 @@
+---
+import '../styles/global.css';
+interface Props { title: string; description?: string }
+const { title, description = 'NVO – Mobiliteit met zekerheid.' } = Astro.props;
+---
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="robots" content="noindex, nofollow"/><meta name="description" content={description}/><title>{title}</title></head><body><a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-4">Direct naar inhoud</a><slot/></body></html>

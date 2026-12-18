@@ -1,4 +1,30 @@
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/inter';
 @import 'tailwindcss';
-html { font-family: system-ui, sans-serif; }
-body { margin: 0; }
+@theme {
+ --color-nvo-navy: #142B3D;
+ --color-nvo-teal: #24A6B5;
+ --color-nvo-steel: #C2CCD3;
+ --color-nvo-ice: #F4F7F9;
+ --color-nvo-teal-dark: #116773;
+ --font-sans: 'Inter Variable', sans-serif;
+ --font-display: 'Manrope Variable', sans-serif;
+}
+html { font-family: var(--font-sans); color: var(--color-nvo-navy); background: var(--color-nvo-ice); }
+body { margin: 0; line-height: 1.65; }
+h1,h2,h3 { font-family: var(--font-display); font-weight: 750; line-height: 1.12; letter-spacing: -.035em; }
+h1 { font-size: clamp(2.5rem, 6vw, 5rem); }
+h2 { font-size: clamp(1.8rem, 4vw, 3rem); }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+.nvo-container { width: min(100% - 2rem, 76rem); margin-inline: auto; }
+.nvo-section { padding-block: clamp(3rem, 8vw, 7rem); }
+.nvo-dark { background: var(--color-nvo-navy); color: var(--color-nvo-ice); }
+.nvo-label { font-weight: 700; font-size: .75rem; letter-spacing: .13em; text-transform: uppercase; }
+.nvo-card { border: 1px solid var(--color-nvo-steel); border-radius: .75rem; padding: 1.5rem; background: white; color: var(--color-nvo-navy); box-shadow: 0 8px 24px #142b3d0a; }
+.nvo-button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .7rem 1.25rem; border: 2px solid transparent; border-radius: .5rem; font-weight: 700; text-decoration: none; transition: background .2s, color .2s; }
+.nvo-button--primary { background: var(--color-nvo-teal); color: var(--color-nvo-navy); }
+.nvo-button--primary:hover { background: #68c7d1; }
+.nvo-button--outline { border-color: currentColor; color: inherit; }
+.nvo-button--outline:hover { background: #24a6b51a; }
+.nvo-button--text { color: inherit; text-decoration: underline; text-underline-offset: .25em; }
+@media(prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }

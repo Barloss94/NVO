@@ -1,0 +1,5 @@
+---
+interface Props { dark?: boolean; id?: string }
+const {dark = false, id} = Astro.props;
+---
+<section id={id} class:list={['nvo-section', {'nvo-dark':dark}]}><div class="nvo-container"><slot/></div></section>
