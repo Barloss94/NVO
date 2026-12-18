@@ -1,0 +1,5 @@
+---
+import Site from '../../layouts/Site.astro';
+import Section from '../../components/Section.astro';
+---
+<Site title="Diensten"><Section><h1>Diensten</h1><p class="my-6">Ontdek de twee dienstgebieden van NVO.</p><div class="mt-6 flex flex-wrap gap-4"><a class="nvo-button nvo-button--primary" href={import.meta.env.BASE_URL.replace(/\/$/,'')+'/diensten/bouw-infra/'}>Bouw & Infra</a><a class="nvo-button nvo-button--outline" href={import.meta.env.BASE_URL.replace(/\/$/,'')+'/diensten/mobiliteit-evenementen/'}>Mobiliteit & Evenementen</a></div></Section></Site>

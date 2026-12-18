@@ -1,15 +1,8 @@
 ---
-import Base from '../layouts/Base.astro';
-import Logo from '../components/Logo.astro';
+import Site from '../layouts/Site.astro';
 import Section from '../components/Section.astro';
 import Button from '../components/Button.astro';
 import Card from '../components/Card.astro';
-import { ArrowRight, ShieldCheck, Route } from 'lucide-react';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 ---
-<Base title="NVO – Design system">
-<header class="nvo-dark"><div class="nvo-container flex items-center justify-between py-5"><Logo variant="dark" class="w-40 sm:w-52"/><span class="text-sm">Interne ontwerpweergave</span></div></header>
-<main id="main">
-<Section dark><div class="mx-auto max-w-4xl text-center"><p class="nvo-label text-nvo-teal">NVO · Design system</p><h1 class="my-6">Mobiliteit met zekerheid.</h1><p class="mx-auto max-w-xl text-lg text-nvo-steel">Technische voorbeeldweergave van de nieuwe visuele identiteit.</p><div class="mt-8 flex flex-wrap justify-center gap-4"><Button href="#componenten">Componenten <ArrowRight size={20} aria-hidden="true"/></Button><Button href="#kleuren" variant="outline">Huisstijl</Button></div></div></Section>
-<Section id="kleuren"><p class="nvo-label">Visuele identiteit</p><h2 class="my-5">Kleuren en typografie</h2><div class="grid grid-cols-2 gap-4 md:grid-cols-4">{[{name:'Deep Navy',hex:'#142B3D'},{name:'Mobility Teal',hex:'#24A6B5'},{name:'Steel Grey',hex:'#C2CCD3'},{name:'Ice White',hex:'#F4F7F9'}].map(c=><Card><div class="h-24 rounded border border-nvo-steel" style={{backgroundColor:c.hex}}></div><p class="mt-3 font-bold">{c.name}</p><p>{c.hex}</p></Card>)}</div></Section>
-<Section id="componenten" dark><h2 class="mb-8">Herbruikbare componenten</h2><div class="grid gap-5 md:grid-cols-2"><Card><ShieldCheck size={32} aria-hidden="true"/><h3 class="my-3 text-2xl">Voorbeeldkaart</h3><p>Manrope voor koppen, Inter voor lopende tekst.</p><Button href="#kleuren" variant="text">Bekijk de kleuren</Button></Card><Card><Route size={32} aria-hidden="true"/><h3 class="my-3 text-2xl">Lijniconografie</h3><p>Consistente Lucide-iconen en toegankelijke bediening.</p></Card></div></Section>
-</main><footer class="nvo-container py-8 text-sm">NVO · Niet voor publicatie</footer></Base>
+<Site title="Mobiliteit met zekerheid"><Section dark><p class="nvo-label text-nvo-teal">NVO</p><h1 class="my-6 max-w-4xl">Mobiliteit met zekerheid.</h1><p class="max-w-xl text-xl">Mobiliteit rondom bouw, infrastructuur en evenementen.</p><div class="mt-8 flex flex-wrap gap-4"><Button href={base+'/diensten/'}>Ontdek onze diensten</Button><Button href={base+'/contact/'} variant="outline">Bespreek uw project</Button></div></Section><Section><h2 class="mb-8">Onze diensten</h2><div class="grid gap-6 md:grid-cols-2">{[['Bouw & Infra','bouw-infra'],['Mobiliteit & Evenementen','mobiliteit-evenementen']].map(([title,path])=><Card><h3 class="text-2xl">{title}</h3><Button href={base+'/diensten/'+path+'/'} variant="text">Meer informatie</Button></Card>)}</div></Section><Section dark><h2>Projecten en werkgebied</h2><p class="my-5">Bekijk de portfolio en het werkgebied.</p><Button href={base+'/projecten/'}>Bekijk projecten</Button></Section></Site>

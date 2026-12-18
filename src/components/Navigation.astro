@@ -1,0 +1,21 @@
+---
+import Logo from './Logo.astro';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+const links=[['Home','/'],['Diensten','/diensten/'],['Over NVO','/over-nvo/'],['Projecten','/projecten/'],['Werken bij','/werken-bij/'],['Nieuws','/nieuws/'],['Contact','/contact/']];
+---
+<header id="site-header" class="site-header"><div class="nvo-container flex items-center justify-between gap-5 py-4"><a href={base+'/'} aria-label="NVO home"><Logo variant="dark" class="w-36"/></a><nav aria-label="Hoofdnavigatie" class="hidden lg:flex items-center gap-5">{links.map(([label,path])=><a href={base+path} aria-current={Astro.url.pathname===base+path?'page':undefined}>{label}</a>)}</nav><a class="nvo-button nvo-button--primary hidden lg:inline-flex" href={base+'/contact/?type=project'}>Bespreek uw project</a><button id="menu-toggle" class="lg:hidden nvo-button nvo-button--outline" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div><nav id="mobile-menu" hidden aria-label="Mobiele navigatie" class="mobile-menu nvo-container">{links.map(([label,path])=><a class="block py-3 text-2xl" href={base+path}>{label}</a>)}</nav></header>
+<script>
+const header=document.querySelector('#site-header');
+const toggle=document.querySelector<HTMLButtonElement>('#menu-toggle');
+const menu=document.querySelector<HTMLElement>('#mobile-menu');
+function close(){if(menu&&toggle){menu.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='Menu';}}
+toggle?.addEventListener('click',()=>{if(!menu)return;const open=menu.hidden;menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Sluiten':'Menu';});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!menu.hidden){close();toggle?.focus();}});
+window.addEventListener('scroll',()=>header?.classList.toggle('scrolled',window.scrollY>30),{passive:true});
+</script>
+<style>
+.site-header{position:sticky;top:0;z-index:40;background:#142b3d;color:white;transition:box-shadow .2s}
+.site-header.scrolled{box-shadow:0 4px 20px #0003}
+.mobile-menu:not([hidden]){min-height:calc(100dvh - 100px);padding-block:2rem}
+nav a[aria-current=page]{text-decoration:underline;text-underline-offset:.4em}
+</style>
