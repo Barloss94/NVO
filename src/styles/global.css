@@ -28,3 +28,5 @@ h2 { font-size: clamp(1.8rem, 4vw, 3rem); }
 .nvo-button--outline:hover { background: #24a6b51a; }
 .nvo-button--text { color: inherit; text-decoration: underline; text-underline-offset: .25em; }
 @media(prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+
+html{scroll-padding-top:110px}.nvo-hero{padding-top:100px;position:relative}.nvo-sector{background:linear-gradient(145deg,#142b3d,#204b5c)}.nvo-card p{overflow-wrap:anywhere}main :is(h2,h3){scroll-margin-top:110px}@media(max-width:1023px){body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}}@media(prefers-reduced-motion:reduce){.site-header{transition:none!important}}
