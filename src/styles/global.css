@@ -47,3 +47,8 @@ main :is(h1,h2,h3),main nav[aria-label='Broodkruimel'] span{overflow-wrap:anywhe
 
 /* Prefer Dutch hyphenation to arbitrary compound-word breaks. */
 main :is(h1,h2,h3){hyphens:auto}
+
+/* Allow text to reflow under user-defined spacing, including narrow layouts. */
+main :is(p,a,button,label,span){overflow-wrap:anywhere;min-width:0}
+main .grid>*{min-width:0}
+@media(max-width:359px){.nvo-photo-sector{padding:1rem}.nvo-button{padding-inline:.75rem}}
