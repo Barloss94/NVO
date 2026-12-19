@@ -13,3 +13,17 @@ for(const path of routes){await page.goto(origin+path);expect(await page.locator
 test('mobile primary navigation target sizes',async({browser})=>{
 const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();await page.goto(origin+'/');for(const el of await page.locator('#menu-toggle,.mobile-actions a').all()){const b=await el.boundingBox();expect(b.width).toBeGreaterThanOrEqual(24);expect(b.height).toBeGreaterThanOrEqual(24);}await context.close();
 });
+
+test('phase 6 header controls stay on one line and desktop avoids duplicate menu',async({browser})=>{
+ for(const width of [320,390,768,1280,1920]){
+  const context=await browser.newContext({viewport:{width,height:844}});
+  const page=await context.newPage();await page.goto(origin+'/');await page.evaluate(()=>document.fonts.ready);
+  const menu=page.locator('#menu-toggle');
+  if(width<1024){
+   await expect(menu).toBeVisible();
+   expect(await menu.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length;})).toBe(1);
+  }else await expect(menu).toBeHidden();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
+  await context.close();
+ }
+});

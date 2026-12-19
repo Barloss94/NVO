@@ -5,7 +5,8 @@ on:
     paths:
       - '.github/workflows/phase6-comparison.yml'
       - 'scripts/phase6-*.mjs'
-      - 'src/pages/diensten/**'
+      - 'src/**'
+      - 'public/**'
 permissions:
   contents: read
 jobs:

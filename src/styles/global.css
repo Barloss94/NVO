@@ -52,3 +52,45 @@ main :is(h1,h2,h3){hyphens:auto}
 main :is(p,a,button,label,span){overflow-wrap:anywhere;min-width:0}
 main .grid>*{min-width:0}
 @media(max-width:359px){.nvo-photo-sector{padding:1rem}.nvo-button{padding-inline:.75rem}}
+
+/* Phase 6: editorial NVO composition and intentionally responsive typography. */
+.nvo-container{width:min(100% - clamp(2rem,5vw,5rem),82rem)}
+.nvo-section{padding-block:clamp(2.75rem,5vw,5rem)}
+.nvo-card{padding:clamp(1rem,2vw,1.65rem);box-shadow:0 10px 32px #142b3d0b}
+.nvo-card :is(h2,h3){font-size:clamp(1.25rem,2vw,1.75rem);letter-spacing:-.025em;line-height:1.2}
+.nvo-card h2{hyphens:auto}
+.nvo-card .nvo-button--text{align-self:flex-start;padding-inline:0;text-decoration-color:#116773}
+.nvo-card :is(input,textarea,select):not([type=checkbox]){background:#f4f7f9;border-color:#81919a;min-height:44px}
+.nvo-card :is(input,select,textarea):focus{background:white}
+.nvo-card label{font-weight:550}
+.nvo-editorial{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:clamp(1.75rem,4vw,4.5rem)}
+.nvo-editorial>*{min-width:0}
+.nvo-editorial h1{font-size:clamp(2.5rem,4.8vw,4.75rem);margin-block:1rem}
+.nvo-editorial p:not(.nvo-label){max-width:38ch;line-height:1.6}
+.nvo-editorial-media{position:relative;min-width:0;border-radius:1rem;overflow:hidden;border-bottom:5px solid var(--color-nvo-teal);background:#263c4b}
+.nvo-editorial-media img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;display:block}
+.nvo-home-intro{min-height:calc(100svh - 8rem);padding-top:6rem}
+.nvo-home-intro .nvo-editorial-media img{aspect-ratio:4/5}
+.nvo-home-intro .nvo-editorial-media{max-height:72vh}
+.nvo-home-intro .nvo-editorial-media img{max-height:72vh;object-position:center}
+.nvo-accent-rule{width:3rem;height:4px;background:var(--color-nvo-teal);margin-bottom:1.5rem}
+.nvo-photo-sector{min-height:22rem}
+.nvo-photo-sector .nvo-button{align-self:flex-start}
+.nvo-footer-grid{display:grid;gap:2rem;grid-template-columns:1fr 1.15fr 1fr;align-items:start}
+.nvo-footer-grid nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem 1rem}
+.nvo-footer-grid a{min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:.2em}
+.nvo-footer-grid address p{overflow-wrap:anywhere}
+.nvo-cta{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;flex-wrap:wrap}
+.nvo-cta>div{min-width:0}
+.nvo-cta h2{max-width:28ch}
+.nvo-gallery-tile img{background:#c2ccd3;aspect-ratio:16/9}
+.nvo-gallery-tile span{display:block;margin-top:.5rem;font-weight:600}
+@media(max-width:767px){
+ .nvo-editorial{grid-template-columns:1fr;gap:1.5rem}
+ .nvo-editorial-media img,.nvo-home-intro .nvo-editorial-media img{aspect-ratio:16/10;max-height:none}
+ .nvo-home-intro{min-height:0;padding-top:5rem}
+ .nvo-photo-sector{padding:1.5rem;min-height:18rem}
+ .nvo-footer-grid{grid-template-columns:1fr;gap:1.25rem}
+ .nvo-card .nvo-button--text{align-self:flex-start}
+}
+@media(min-width:768px) and (max-width:1023px){.nvo-home-intro{min-height:0;padding-top:6rem}.nvo-editorial{grid-template-columns:1fr;gap:2rem}.nvo-editorial-media img,.nvo-home-intro .nvo-editorial-media img{aspect-ratio:16/9;max-height:52vh}}
