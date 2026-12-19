@@ -38,3 +38,6 @@ html[data-motion="reduce"] *,html[data-motion="reduce"] *::before,html[data-moti
 html[data-motion="reduce"]::view-transition-old(root),html[data-motion="reduce"]::view-transition-new(root){animation:none!important}
 @media(prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none!important}}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){html:not([data-motion="reduce"]) .nvo-photo-sector{transition:transform .25s ease}html:not([data-motion="reduce"]) .nvo-photo-sector:hover{transform:translateY(-3px)}}
+
+/* Allow grid and flex cards to shrink below intrinsic image widths. */
+.nvo-card{min-width:0;max-width:100%;overflow-wrap:anywhere}.nvo-card figure{min-width:0;max-width:100%;margin:0}.nvo-card img{max-width:100%;height:auto}.nvo-card img.aspect-video{aspect-ratio:16/9;object-fit:cover}
