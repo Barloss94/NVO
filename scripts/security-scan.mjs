@@ -1,0 +1,6 @@
+import {readdir,readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+const findings=[];let scanned=0;
+const rules=[['private key',/-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/],['Resend key',/\bre_[A-Za-z0-9]{20,}\b/],['GitHub token',/\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/],['Supabase secret',/\bsb_secret_[A-Za-z0-9_-]{20,}\b/],['AWS access key',/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/]];
+async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const p=join(dir,e.name);if(e.isDirectory()){await walk(p);continue;}if(/(^|\/)\.env(?:\.|$)|\.pem$|\.key$|\.map$/i.test(p))findings.push({path:p,rule:'unexpected sensitive or source-map file'});if(!/\.(html|js|mjs|css|json|txt|xml|svg)$/i.test(p))continue;scanned++;const s=await readFile(p,'utf8');for(const [rule,re] of rules)if(re.test(s))findings.push({path:p,rule});for(const match of s.matchAll(/eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g)){try{if(JSON.parse(Buffer.from(match[0].split('.')[1],'base64url')).role==='service_role')findings.push({path:p,rule:'Supabase service-role JWT'});}catch{}}}}
+await walk('dist');await writeFile('security-report.json',JSON.stringify({scanned,findings},null,2));console.log('Scanned',scanned,'public text assets; findings:',findings.length);if(findings.length)process.exitCode=1;
