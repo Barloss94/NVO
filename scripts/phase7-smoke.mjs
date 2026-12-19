@@ -48,9 +48,20 @@ try{
    assert.equal(await page.locator('.demo-notice').count(),1,'Missing demo disclosure: '+route);
    const hrefs=await page.evaluate(()=>Array.from(document.querySelectorAll('a[href],link[href],script[src],img[src],source[src],video[poster],[srcset],[data-src]')).flatMap(el=>['href','src','poster','data-src'].map(attr=>el.getAttribute(attr)).concat((el.getAttribute('srcset')||'').split(',').map(s=>s.trim().split(/\s+/)[0])).filter(Boolean)));
    for(const href of new Set(hrefs))await checkRef(href,route);
-   await page.evaluate(async()=>{for(const image of document.images)image.loading='eager';await Promise.all(Array.from(document.images,image=>image.decode()));});
+   await page.evaluate(async()=>{
+     // Gallery lightbox starts with no source; it is populated only when opened.
+     const images=Array.from(document.querySelectorAll('img[src]:not([src=""]),img[srcset]'));
+     for(const image of images)image.loading='eager';
+     await Promise.all(images.map(async image=>{try{await image.decode();}catch{throw new Error('Image failed: '+(image.currentSrc||image.src));}}));
+   });
    result.pages.push(route);
  }
+ await page.goto(origin+base+'over-nvo/');
+ await page.locator('nvo-gallery [data-index="0"]').click();
+ const gallery=page.getByRole('dialog',{name:'Fotogalerij'});
+ await gallery.waitFor();
+ await gallery.locator('img[data-photo]').evaluate(img=>img.decode());
+ await gallery.getByRole('button',{name:'Sluiten'}).click();
  await page.goto(origin+base+'projecten/');
  const map=page.getByRole('region',{name:'Interactieve werkgebiedkaart'});
  await map.scrollIntoViewIfNeeded();
