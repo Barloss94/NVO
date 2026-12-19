@@ -94,3 +94,6 @@ main .grid>*{min-width:0}
  .nvo-card .nvo-button--text{align-self:flex-start}
 }
 @media(min-width:768px) and (max-width:1023px){.nvo-home-intro{min-height:0;padding-top:6rem}.nvo-editorial{grid-template-columns:1fr;gap:2rem}.nvo-editorial-media img,.nvo-home-intro .nvo-editorial-media img{aspect-ratio:16/9;max-height:52vh}}
+
+/* Preserve faces when the portrait-format team image is cropped to landscape. */
+main img[src*="nvo-verkeersregelaars-duo"]{object-position:center 25%}
