@@ -23,10 +23,14 @@ jobs:
       - run: npm run build
       - run: npm install --no-save @playwright/test
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install software graphics for headless Firefox
+        if: matrix.browser == 'firefox'
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 mesa-utils xvfb
       - run: |
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
-          npx playwright test tests/forms.spec.mjs tests/details.spec.mjs tests/accessibility-interaction.spec.mjs tests/browser-compat.spec.mjs --browser=${{ matrix.browser }} --workers=1 --reporter=list
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a npx playwright test tests/forms.spec.mjs tests/details.spec.mjs tests/accessibility-interaction.spec.mjs tests/browser-compat.spec.mjs --browser=${{ matrix.browser }} --workers=1 --reporter=list --trace=retain-on-failure
       - uses: actions/upload-artifact@v4
         if: always()
         with:
