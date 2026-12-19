@@ -1,3 +1,3 @@
 # Beeldmateriaal
 
-Alle 11 foto's en één video zijn aanwezig. Bedrijfspand en dienstfoto's geïntegreerd in de ontwikkelversie. Herkenbare medewerkers, omstanders, kentekens en video moeten vóór openbare publicatie worden gecontroleerd en waar nodig geanonimiseerd. Teamfoto's en video nog niet ingebed in afwachting van privacycontrole. Bij fictieve projecten uitsluitend illustratief gebruik. Geen AI-beelden.
+Authentieke fotografie geïntegreerd in homepage, sectoren, bedrijf, contact, portfolio, vacatures en nieuws. Video met bediening, poster en preload none op Over NVO. Demo-inhoud en illustratieve beelden herkenbaar gelabeld. Geen AI-beelden. Voor openbare publicatie: toestemming, privacycontrole, eventuele anonimisering, ondertiteling indien gesproken inhoud, beeldoptimalisatie en visuele acceptatie. Geen openbare publicatie.
