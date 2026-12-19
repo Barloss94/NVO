@@ -1,0 +1,4 @@
+# Hosting security release requirements
+Production hosting must support custom HTTP response headers and byte ranges for PMTiles. GitHub Pages alone does not provide configurable response headers. Do not publish until the hosting configuration is selected and verified.
+Required: HTTPS, HSTS after HTTPS validation, X-Content-Type-Options: nosniff, Referrer-Policy: strict-origin-when-cross-origin, Permissions-Policy restricting camera/microphone/geolocation, CSP frame-ancestors 'none' and object-src 'none'. Test CSP in report-only mode first; Astro inline scripts and MapLibre blob workers require explicit compatibility validation. Never use public client variables for service-role keys or credentials.
+Employee portal: separate origin, authentication and authorization boundary; no shared session cookies scoped to the parent domain. Portal security requires separate acceptance.
