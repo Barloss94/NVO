@@ -1,0 +1,34 @@
+---
+import Site from '../../layouts/Site.astro';
+import ContactForms from '../../components/ContactForms.astro';
+import ApplicationWizard from '../../components/ApplicationWizard.astro';
+import { ArrowLeft } from 'lucide-react';
+export function getStaticPaths(){
+ return [
+  {params:{type:'algemeen'},props:{type:'algemeen' as const,title:'Algemene vraag',summary:'Stel een vraag over NVO of onze dienstverlening.'}},
+  {params:{type:'project'},props:{type:'project' as const,title:'Project / offerte',summary:'Vertel ons over uw project en de gewenste verkeersbegeleiding.'}},
+  {params:{type:'sollicitatie'},props:{type:'sollicitatie' as const,title:'Sollicitatie',summary:'Reageer op een vacature of doe een open sollicitatie.'}}
+ ];
+}
+const {type,title,summary}=Astro.props;
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+---
+<Site title={title} description={summary+' Demonstratieformulier van NVO.'} demo={true}>
+ <section class="nvo-dark form-intro">
+  <div class="nvo-container">
+   <a class="nvo-button nvo-button--text !px-0 mb-4" href={base+'/contact/'}><ArrowLeft size={20} aria-hidden="true"/> Alle contactmogelijkheden</a>
+   <h1>{title}</h1>
+   <p class="mt-4 text-xl text-nvo-steel max-w-2xl">{summary}</p>
+  </div>
+ </section>
+ <section class="nvo-container form-body">
+  <div class="max-w-3xl mx-auto">
+   {type==='sollicitatie'?<ApplicationWizard/>:<ContactForms type={type}/>}
+  </div>
+ </section>
+</Site>
+<style>
+.form-intro{padding-block:clamp(1.5rem,3vw,3rem)}
+.form-intro h1{font-size:clamp(2rem,4vw,3.8rem)}
+.form-body{padding-block:clamp(1.5rem,3vw,3rem)}
+</style>

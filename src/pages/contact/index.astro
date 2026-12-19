@@ -1,9 +1,56 @@
 ---
 import Site from '../../layouts/Site.astro';
-import ApplicationWizard from '../../components/ApplicationWizard.astro';
-import ContactForms from '../../components/ContactForms.astro';
 import Section from '../../components/Section.astro';
+import { ArrowRight, MessageCircle, ClipboardList, Briefcase } from 'lucide-react';
 const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+const options=[
+ {id:'algemeen',title:'Algemene vraag',description:'Voor vragen over NVO, onze dienstverlening of andere onderwerpen.',icon:MessageCircle},
+ {id:'project',title:'Project / offerte',description:'Voor verkeersbegeleiding, een projectaanvraag of een offerte op maat.',icon:ClipboardList},
+ {id:'sollicitatie',title:'Sollicitatie',description:'Voor reageren op een vacature of het doen van een open sollicitatie.',icon:Briefcase}
+];
 ---
-<Site title="Contact"><Section dark><div class="nvo-editorial"><div><h1>Contact</h1><p class="text-xl text-nvo-steel">Bespreek uw project, stel een vraag of ontdek werken bij NVO.</p><address class="mt-6 not-italic"><p class="font-bold">Nederlandse Verkeersondersteuning</p><p>Hulswitweg 89, 2031 BG Haarlem</p><div class="mt-5 flex flex-wrap gap-3"><a class="nvo-button nvo-button--primary" href="tel:+31623877795">Bel 06 23877795</a><a class="nvo-button nvo-button--outline" href="mailto:info@nvo.academy">Mail NVO</a></div><p class="mt-2 text-sm text-nvo-steel">info@nvo.academy</p></address></div><div class="nvo-editorial-media"><img src={base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht.webp'} srcset={base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht-480.webp 480w, '+base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht-768.webp 768w, '+base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht.webp 1440w'} sizes="(max-width: 1023px) calc(100vw - 32px), 56vw" alt="Voorzijde van het NVO-bedrijfspand" width="1440" height="810" loading="eager" fetchpriority="high" decoding="async"/></div></div></Section><Section><h2>Kies uw contactformulier</h2><div class="mt-4 flex flex-wrap gap-3"><a class="nvo-button nvo-button--outline" href="#algemeen">Algemene vraag</a><a class="nvo-button nvo-button--outline" href="#project">Project / offerte</a><a class="nvo-button nvo-button--outline" href="#application-wizard">Sollicitatie</a></div><p class="my-5">Kies het formulier dat bij uw vraag past. Dit is een demonstratie; gegevens worden niet verzonden of opgeslagen.</p><ContactForms/><ApplicationWizard/></Section></Site>
-
+<Site title="Contact">
+ <section class="nvo-dark contact-intro">
+  <div class="nvo-container">
+   <h1>Contact</h1>
+   <p class="mt-4 text-xl text-nvo-steel max-w-2xl">Waar kunnen we u mee helpen? Kies wat bij uw vraag past.</p>
+   <nav aria-label="Contactmogelijkheden" class="contact-options grid gap-4 lg:grid-cols-3 mt-8">
+    {options.map(({id,title,description,icon:Icon})=><a href={base+'/contact/'+id+'/'} class="nvo-card contact-option" aria-labelledby={'contact-'+id} aria-describedby={'contact-description-'+id}>
+     <span class="contact-icon"><Icon size={28} aria-hidden="true"/></span>
+     <div class="min-w-0"><h2 id={'contact-'+id}>{title}</h2><p id={'contact-description-'+id} class="mt-2">{description}</p></div>
+     <span class="contact-arrow" aria-hidden="true"><ArrowRight size={24}/></span>
+    </a>)}
+   </nav>
+  </div>
+ </section>
+ <Section>
+  <div class="nvo-editorial">
+   <div><h2>Liever rechtstreeks contact?</h2><address class="mt-6 not-italic"><p class="font-bold">Nederlandse Verkeersondersteuning</p><p>Hulswitweg 89, 2031 BG Haarlem</p><div class="mt-5 flex flex-wrap gap-3"><a class="nvo-button nvo-button--primary" href="tel:+31623877795">Bel 06 23877795</a><a class="nvo-button nvo-button--outline" href="mailto:info@nvo.academy">Mail NVO</a></div><p class="mt-2 text-sm text-nvo-steel">info@nvo.academy</p></address></div>
+   <div class="nvo-editorial-media"><img src={base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht.webp'} srcset={base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht-480.webp 480w, '+base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht-768.webp 768w, '+base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht.webp 1440w'} sizes="(max-width: 1023px) calc(100vw - 32px), 56vw" alt="Voorzijde van het NVO-bedrijfspand" width="1440" height="810" loading="lazy" decoding="async"/></div>
+  </div>
+ </Section>
+</Site>
+<script>
+ // Keep earlier shared URLs working after separating the three forms.
+ function legacyContactLink(){
+  const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+  if(location.pathname!==base+'/contact/'&&location.pathname!==base+'/contact')return;
+  const params=new URLSearchParams(location.search);
+  const oldType=params.get('type') || ({'#algemeen':'algemeen','#project':'project','#sollicitatie':'sollicitatie','#application-wizard':'sollicitatie'} as Record<string,string>)[location.hash];
+  if(!oldType||!['algemeen','project','sollicitatie'].includes(oldType))return;
+  const target=new URL(base+'/contact/'+oldType+'/',location.origin);
+  if(oldType==='sollicitatie'&&params.has('functie'))target.searchParams.set('functie',params.get('functie')!);
+  location.replace(target.href);
+ }
+ document.addEventListener('astro:page-load',legacyContactLink);
+</script>
+<style>
+.contact-intro{padding-block:clamp(1.75rem,4vw,4rem)}
+.contact-option{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.85rem;align-items:start;text-decoration:none;transition:box-shadow .2s,border-color .2s}
+.contact-option:hover{border-color:#116773;box-shadow:0 10px 24px #0003}
+.contact-option:focus-visible{outline:3px solid #fff;outline-offset:4px}
+.contact-icon{display:grid;place-items:center;background:#e6f4f4;color:#116773;border-radius:.65rem;width:48px;height:48px}
+.contact-arrow{color:#116773;align-self:center;display:grid;place-items:center}
+@media(min-width:1024px){.contact-option{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:1rem}.contact-icon{grid-column:1/-1}.contact-arrow{align-self:end}}
+@media(max-width:359px){.contact-option{gap:.65rem;grid-template-columns:auto minmax(0,1fr)}.contact-icon{width:36px;height:36px}.contact-arrow{display:none}}
+</style>

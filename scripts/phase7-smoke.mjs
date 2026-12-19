@@ -14,7 +14,7 @@ assert(ready,'Preview did not start');
 async function walk(dir){const files=[];for(const e of await readdir(dir,{withFileTypes:true})){const path=join(dir,e.name);if(e.isDirectory())files.push(...await walk(path));else files.push(path);}return files;}
 const files=await walk('dist');
 const routes=files.filter(path=>path.endsWith('/index.html')||path==='dist/index.html').map(path=>base+relative('dist',path).replace(/index\.html$/,''));
-assert(routes.length>=30,'All listing and detail routes must be included');
+assert(routes.length>=37,'All listing and detail routes must be included');
 assert((await readFile('dist/robots.txt','utf8')).includes('Disallow: /'));
 assert(!(await readFile('dist/sitemap.xml','utf8')).includes('<loc>'));
 assert(!files.some(path=>path.includes('/design-system/')));
@@ -73,6 +73,15 @@ try{
  assert.equal((await range.arrayBuffer()).byteLength,128);
  result.map=true;
  await page.goto(origin+base+'contact/');
+ assert.equal(await page.locator('main form').count(),0,'Contact landing must only offer choices');
+ const choices=page.getByRole('navigation',{name:'Contactmogelijkheden'});
+ assert.equal(await choices.getByRole('link').count(),3);
+ for(const [type,label] of [['project','Project / offerte'],['sollicitatie','Sollicitatie'],['algemeen','Algemene vraag']]){
+  await choices.getByRole('link',{name:label,exact:true}).click();
+  await page.waitForURL(origin+base+'contact/'+type+'/');
+  assert.equal(await page.locator('main form').count(),1,'One isolated form per contact page');
+  if(type!=='algemeen'){await page.getByRole('link',{name:'Alle contactmogelijkheden'}).click();await page.waitForURL(origin+base+'contact/');}
+ }
  const form=page.locator('#algemeen form');
  const sent=[];
  const onRequest=r=>{if(!['GET','HEAD'].includes(r.method()))sent.push(r.url());};

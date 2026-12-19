@@ -1,7 +1,7 @@
 ---
 import {jobs} from '../data/demo';
 ---
-<section id="sollicitatie" class="nvo-card mt-8 max-w-3xl" aria-labelledby="application-title">
+<section id="sollicitatie" class="nvo-card" aria-labelledby="application-title">
 <h2 id="application-title">Sollicitatie – demonstratie</h2><p class="my-3">Gebruik uitsluitend fictieve gegevens. Er wordt niets verzonden of opgeslagen.</p>
 <form id="application-wizard" autocomplete="off" method="post" action="#sollicitatie">
 <p id="application-progress" aria-live="polite" class="my-4 font-bold">Stap 1 van 4 – Functie</p>
@@ -24,7 +24,7 @@ next.disabled=false;
 let step=0;
 function show(focus=false){steps.forEach((s,i)=>{s.hidden=i!==step;s.disabled=i!==step;});back.hidden=step===0;next.hidden=step===3;submit.hidden=step!==3;submit.disabled=step!==3;progress.textContent='Stap '+(step+1)+' van 4 – '+['Functie','Contactgegevens','Motivatie','Controle'][step];if(step===3){const review=form!.querySelector('#application-review')!;review.replaceChildren();for(const [id,label] of [['role','Functie'],['name','Naam'],['email','E-mailadres'],['motivation','Motivatie'],['availability','Beschikbaarheid']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.className='font-bold';dt.textContent=label;dd.textContent=form!.querySelector<HTMLInputElement>('#application-'+id)!.value;review.append(dt,dd);}}if(focus)steps[step].querySelector<HTMLElement>('input,select,textarea')?.focus();}
 function advance(){if(!form!.reportValidity())return;if(step<3){step++;show(true);}}
-next.addEventListener('click',advance);back.addEventListener('click',()=>{step--;show(true);});form.addEventListener('submit',e=>{e.preventDefault();if(step<3){advance();return;}if(!form.reportValidity())return;form.reset();step=0;show();form.querySelector('#application-review')!.replaceChildren();status.textContent='Demonstratie voltooid. Er zijn geen gegevens verzonden of opgeslagen.';});show();if(params.get('type')==='sollicitatie')document.querySelector('#sollicitatie')?.scrollIntoView();
+next.addEventListener('click',advance);back.addEventListener('click',()=>{step--;show(true);});form.addEventListener('submit',e=>{e.preventDefault();if(step<3){advance();return;}if(!form.reportValidity())return;form.reset();step=0;show();form.querySelector('#application-review')!.replaceChildren();status.textContent='Demonstratie voltooid. Er zijn geen gegevens verzonden of opgeslagen.';});show();
 }
 }
 document.addEventListener('astro:page-load',setupApplication);

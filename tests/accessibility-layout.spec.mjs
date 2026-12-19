@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 const origin='http://127.0.0.1:4321';
-const routes=['/','/diensten/','/projecten/','/over-nvo/','/werken-bij/','/nieuws/','/contact/','/privacy/'];
+const routes=['/','/diensten/','/projecten/','/over-nvo/','/werken-bij/','/nieuws/','/contact/','/contact/algemeen/','/contact/project/','/contact/sollicitatie/','/privacy/'];
 for(const width of [320,640,1280]){
 test('reflow and user text spacing '+width,async({browser})=>{
 const context=await browser.newContext({viewport:{width,height:800}});const page=await context.newPage();

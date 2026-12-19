@@ -1,15 +1,17 @@
-<section aria-label="Contactformulieren" class="grid gap-6 md:grid-cols-2">
-{['algemeen','project'].map(type=><section id={type} class="nvo-card"><h2 class="text-xl">{type==='algemeen'?'Algemene vraag':'Project / offerte'}</h2><p class="my-3">Gebruik uitsluitend fictieve gegevens. Er wordt niets verzonden of opgeslagen.</p><nvo-demo-form><form method="post" action={'#'+type} autocomplete="off" class="grid gap-3"><fieldset disabled class="grid gap-3">
+---
+interface Props { type:'algemeen'|'project' }
+const {type}=Astro.props;
+---
+<section id={type} class="nvo-card" aria-label={type==='algemeen'?'Formulier algemene vraag':'Formulier project / offerte'}><h2 class="text-xl">{type==='algemeen'?'Uw vraag':'Uw projectgegevens'}</h2><p class="my-3">Gebruik uitsluitend fictieve gegevens. Er wordt niets verzonden of opgeslagen.</p><nvo-demo-form><form method="post" action={'#'+type} autocomplete="off" class="grid gap-3"><fieldset disabled class="grid gap-3">
 <label>Naam<input class="block w-full rounded border p-2" required name="naam" maxlength="120"/></label>
 <label>E-mailadres<input class="block w-full rounded border p-2" required type="email" name="email" maxlength="254"/></label>
 <label>Telefoonnummer (optioneel)<input class="block w-full rounded border p-2" type="tel" name="telefoon" maxlength="40"/></label>
 {type==='project'?<><label>Organisatie<input class="block w-full rounded border p-2" name="organisatie" required maxlength="160"/></label><label>Sector<select name="sector" required class="block w-full rounded border p-2"><option value="">Maak een keuze</option><option>Bouw &amp; infra</option><option>Mobiliteit &amp; evenementen</option><option>Overig</option></select></label><label>Projectlocatie<input class="block w-full rounded border p-2" name="locatie" required maxlength="160"/></label><label>Gewenste startdatum (optioneel)<input class="block w-full rounded border p-2" type="date" name="startdatum"/></label><label>Projectomschrijving<textarea class="block w-full rounded border p-2" required name="bericht" rows="5" maxlength="4000"></textarea></label></>:<><label>Onderwerp<select name="onderwerp" required class="block w-full rounded border p-2"><option value="">Maak een keuze</option><option>Algemene informatie</option><option>Diensten</option><option>Overig</option></select></label><label>Bericht<textarea class="block w-full rounded border p-2" required name="bericht" rows="5" maxlength="4000"></textarea></label></>}
-<label class="flex gap-2"><input type="checkbox" required name="confirm"/> Ik begrijp dat dit een demonstratie is.</label><button class="nvo-button nvo-button--primary" type="submit" disabled>Test formulier</button><noscript>Schakel JavaScript in om dit demonstratieformulier te gebruiken.</noscript><p role="status" aria-live="polite"></p></fieldset></form></nvo-demo-form></section>)}
-</section>
+<label class="flex gap-2"><input type="checkbox" required name="confirm"/> Ik begrijp dat dit een demonstratie is.</label><button class="nvo-button nvo-button--primary" type="submit" disabled>Test formulier</button><noscript>Schakel JavaScript in om dit demonstratieformulier te gebruiken.</noscript><p role="status" aria-live="polite"></p></fieldset></form></nvo-demo-form></section>
 <script>
 class DemoForm extends HTMLElement{
 connectedCallback(){const form=this.querySelector('form');if(!form||form.dataset.initialized)return;form.dataset.initialized='true';const button=form.querySelector<HTMLButtonElement>('button[type=submit]')!;const status=form.querySelector<HTMLElement>('[role=status]')!;form.addEventListener('submit',e=>{e.preventDefault();if(!form.reportValidity())return;form.reset();status.textContent='Demonstratie voltooid. Er zijn geen gegevens verzonden of opgeslagen.';});form.querySelector<HTMLFieldSetElement>("fieldset")!.disabled=false;button.disabled=false;}
 }
 if(!customElements.get('nvo-demo-form'))customElements.define('nvo-demo-form',DemoForm);
-document.addEventListener('astro:page-load',()=>{if(new URLSearchParams(location.search).get('type')==='project')document.querySelector('#project')?.scrollIntoView();});
+
 </script>
