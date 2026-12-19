@@ -26,7 +26,7 @@ expect(errors).toEqual([]);expect(external).toEqual([]);}finally{await page.scre
 });}
 
 for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
-test('map interactions and themes '+viewport.width,async({browser})=>{
+test('map interactions and dark theme '+viewport.width,async({browser})=>{
 test.setTimeout(120000);
 const page=await browser.newPage({viewport});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -36,8 +36,8 @@ const canvas=map.locator('.maplibregl-canvas');
 try{
 await page.goto('http://127.0.0.1:4321/projecten/');
 await map.scrollIntoViewIfNeeded();await ready();
-await expect(map).toHaveAttribute('data-map-theme','light');
-await expect(map).toHaveAttribute('data-background','#f4f7f9');
+await expect(map).toHaveAttribute('data-map-theme','dark');
+await expect(map).toHaveAttribute('data-background','#263c4b');
 await expect.poll(async()=>Number(await map.getAttribute('data-cluster-count'))).toBeGreaterThan(0);
 const before=Number(await map.getAttribute('data-zoom'));
 const cluster=JSON.parse(await map.getAttribute('data-clusters-position'));
@@ -57,7 +57,7 @@ const popup=map.locator('.maplibregl-popup');
 await expect(popup).toBeVisible();
 await expect(popup.getByRole('link',{name:'Bekijk demonstratieproject'})).toHaveAttribute('href',/\/projecten\/.+\/$/);
 await expect(popup).toContainText('indicatief');
-await map.screenshot({path:'test-results/light-popup-'+viewport.width+'.png'});
+await map.screenshot({path:'test-results/dark-popup-'+viewport.width+'.png'});
 await page.goto('http://127.0.0.1:4321/projecten/');
 await map.scrollIntoViewIfNeeded();await ready();
 for(const sector of ['bouw-infra','mobiliteit-evenementen']){
