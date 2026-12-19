@@ -22,9 +22,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: |
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
-          node scripts/phase6-comparison.mjs
-          node scripts/phase6-scenarios.mjs
-          node scripts/phase6-performance.mjs
+          export CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")
+          status=0
+          node scripts/phase6-comparison.mjs || status=1
+          node scripts/phase6-scenarios.mjs || status=1
+          node scripts/phase6-performance.mjs || status=1
+          exit $status
       - uses: actions/upload-artifact@v4
         if: always()
         with:
