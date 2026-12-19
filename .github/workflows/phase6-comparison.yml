@@ -1,0 +1,30 @@
+name: Phase 6 comparison evidence
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/phase6-comparison.yml'
+      - 'scripts/phase6-comparison.mjs'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm install --no-save playwright @axe-core/playwright lighthouse
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
+          node scripts/phase6-comparison.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase6-comparison
+          path: comparison-results/
