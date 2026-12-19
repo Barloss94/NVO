@@ -1,0 +1,34 @@
+name: Store validated Netherlands map
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/store-map.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: netherlands-pmtiles
+          run-id: 50513209193
+          github-token: ${{ github.token }}
+          path: /tmp/nvo-map
+      - name: Store map and local fonts
+        run: |
+          set -euo pipefail
+          mkdir -p public/maps public/maps/fonts
+          test "$(stat -c%s /tmp/nvo-map/netherlands.pmtiles)" -lt 104857600
+          cp /tmp/nvo-map/* public/maps/
+          git clone --depth 1 https://github.com/protomaps/basemaps-assets.git /tmp/basemap-assets
+          test -d /tmp/basemap-assets/fonts
+          cp -R /tmp/basemap-assets/fonts/. public/maps/fonts/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/maps
+          git diff --cached --quiet && exit 0
+          git commit -m "Store validated Netherlands map and local map fonts"
+          git push origin HEAD:main
