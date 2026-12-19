@@ -29,9 +29,9 @@ jobs:
           if [ -z "$SOURCE_URL" ]; then
             SOURCE_URL=$(python3 - <<'PY'
           import urllib.request,re
-          page=urllib.request.urlopen('https://maps.protomaps.com/builds/',timeout=60).read().decode()
+          page=urllib.request.urlopen('https://build-metadata.protomaps.dev/builds.json',timeout=60).read().decode()
           dates=sorted(set(re.findall(r'\b20\d{6}\.pmtiles\b',page)))
-          if not dates: raise SystemExit('No dated PMTiles source found; provide source_url manually.')
+          if not dates: raise SystemExit('No dated PMTiles source found in metadata; provide source_url manually.')
           print('https://build.protomaps.com/'+dates[-1])
           PY
             )
