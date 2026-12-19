@@ -20,9 +20,10 @@ jobs:
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
           mkdir -p performance-results
-          for route in home diensten projecten over-nvo werken-bij nieuws contact; do
+          for route in home diensten bouw-infra mobiliteit-evenementen projecten over-nvo werken-bij nieuws contact; do
             path="/$route/"
             if [ "$route" = home ]; then path=/; fi
+            if [ "$route" = bouw-infra ] || [ "$route" = mobiliteit-evenementen ]; then path="/diensten/$route/"; fi
             for profile in mobile desktop; do
               preset=""
               if [ "$profile" = desktop ]; then preset="--preset=desktop"; fi
