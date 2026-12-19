@@ -1,0 +1,28 @@
+name: Contact form functional checks
+on:
+  push:
+    paths: ['src/**','tests/forms.spec.mjs','.github/workflows/form-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run check && npm run build
+      - run: npm install --no-save @playwright/test
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
+          npx playwright test tests/forms.spec.mjs --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: form-test-results
+          path: test-results/
