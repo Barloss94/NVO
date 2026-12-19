@@ -24,3 +24,65 @@ await page.screenshot({path:'test-results/map-'+viewport.width+'.png',fullPage:t
 console.log('Map bytes:',mapBytes,'browser console errors:',consoleErrors);
 expect(errors).toEqual([]);expect(external).toEqual([]);}finally{await page.screenshot({path:'test-results/diagnostic-'+viewport.width+'.png',fullPage:true}).catch(()=>{});console.log('Browser console errors:',consoleErrors);await page.close();}
 });}
+
+for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+test('map interactions and themes '+viewport.width,async({browser})=>{
+test.setTimeout(120000);
+const page=await browser.newPage({viewport});
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const map=page.getByRole('region',{name:'Interactieve werkgebiedkaart'});
+const ready=()=>expect(map).toHaveAttribute('data-map-ready','true',{timeout:30000});
+const canvas=map.locator('.maplibregl-canvas');
+try{
+await page.goto('http://127.0.0.1:4321/projecten/');
+await map.scrollIntoViewIfNeeded();await ready();
+await expect(map).toHaveAttribute('data-map-theme','light');
+await expect(map).toHaveAttribute('data-background','#f4f7f9');
+await expect.poll(async()=>Number(await map.getAttribute('data-cluster-count'))).toBeGreaterThan(0);
+const before=Number(await map.getAttribute('data-zoom'));
+const cluster=JSON.parse(await map.getAttribute('data-clusters-position'));
+await canvas.click({position:cluster});
+await expect.poll(async()=>Number(await map.getAttribute('data-zoom')),{timeout:15000}).toBeGreaterThan(before);
+for(let i=0;i<6;i++){
+if(Number(await map.getAttribute('data-point-count'))>0)break;
+const pos=await map.getAttribute('data-clusters-position');
+if(!pos)break;
+const z=Number(await map.getAttribute('data-zoom'));
+await canvas.click({position:JSON.parse(pos)});
+await expect.poll(async()=>Number(await map.getAttribute('data-zoom')),{timeout:15000}).toBeGreaterThan(z);
+}
+await expect.poll(async()=>Number(await map.getAttribute('data-point-count'))).toBeGreaterThan(0);
+await canvas.click({position:JSON.parse(await map.getAttribute('data-points-position'))});
+const popup=map.locator('.maplibregl-popup');
+await expect(popup).toBeVisible();
+await expect(popup.getByRole('link',{name:'Bekijk demonstratieproject'})).toHaveAttribute('href',/\/projecten\/.+\/$/);
+await expect(popup).toContainText('indicatief');
+await map.screenshot({path:'test-results/light-popup-'+viewport.width+'.png'});
+await page.goto('http://127.0.0.1:4321/projecten/');
+await map.scrollIntoViewIfNeeded();await ready();
+for(const sector of ['bouw-infra','mobiliteit-evenementen']){
+await page.getByRole('combobox',{name:'Sector',exact:true}).selectOption(sector);
+await map.scrollIntoViewIfNeeded();
+await expect.poll(async()=>Number(await map.getAttribute('data-point-count'))+Number(await map.getAttribute('data-cluster-count'))).toBeGreaterThan(0);
+for(let i=0;i<5;i++){
+const icons=JSON.parse(await map.getAttribute('data-rendered-icons')||'[]');
+if(icons.includes(sector))break;
+const pos=await map.getAttribute('data-clusters-position');
+if(!pos)break;
+const z=Number(await map.getAttribute('data-zoom'));
+await canvas.click({position:JSON.parse(pos)});
+await expect.poll(async()=>Number(await map.getAttribute('data-zoom')),{timeout:15000}).toBeGreaterThan(z);
+}
+await expect.poll(async()=>JSON.parse(await map.getAttribute('data-rendered-icons')||'[]')).toContain(sector);
+await map.screenshot({path:'test-results/icon-'+sector+'-'+viewport.width+'.png'});
+await page.goto('http://127.0.0.1:4321/projecten/');
+await map.scrollIntoViewIfNeeded();await ready();
+}
+await page.goto('http://127.0.0.1:4321/');
+await map.scrollIntoViewIfNeeded();await ready();
+await expect(map).toHaveAttribute('data-map-theme','dark');
+await expect(map).toHaveAttribute('data-background','#263c4b');
+await map.screenshot({path:'test-results/dark-map-'+viewport.width+'.png'});
+expect(errors).toEqual([]);
+}finally{await page.screenshot({path:'test-results/interactions-diagnostic-'+viewport.width+'.png',fullPage:true}).catch(()=>{});await page.close();}
+});}
