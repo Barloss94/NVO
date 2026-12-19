@@ -1,0 +1,54 @@
+name: Generate Netherlands map
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: Protomaps planet PMTiles URL (optional)
+        required: false
+        type: string
+  push:
+    paths:
+      - '.github/workflows/generate-map.yml'
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install PMTiles CLI
+        run: |
+          set -euo pipefail
+          go install github.com/protomaps/go-pmtiles@v1.28.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Resolve source and extract Netherlands
+        env:
+          SOURCE_URL: ${{ inputs.source_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SOURCE_URL" ]; then
+            SOURCE_URL=$(python3 - <<'PY'
+          import urllib.request,re
+          page=urllib.request.urlopen('https://maps.protomaps.com/builds/',timeout=60).read().decode()
+          dates=sorted(set(re.findall(r'\b20\d{6}\.pmtiles\b',page)))
+          if not dates: raise SystemExit('No dated PMTiles source found; provide source_url manually.')
+          print('https://build.protomaps.com/'+dates[-1])
+          PY
+            )
+          fi
+          mkdir -p output
+          go-pmtiles extract "$SOURCE_URL" output/netherlands.pmtiles --bbox=3.2,50.7,7.3,53.6 --maxzoom=11
+          go-pmtiles show output/netherlands.pmtiles | tee output/metadata.txt
+          go-pmtiles verify output/netherlands.pmtiles
+          printf '%s\n' "$SOURCE_URL" > output/source.txt
+          printf '© OpenStreetMap contributors — https://www.openstreetmap.org/copyright\n' > output/attribution.txt
+          bytes=$(stat -c%s output/netherlands.pmtiles)
+          echo "Map size: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bytes" -gt 26214400 ]; then echo "::warning::Map exceeds preferred 25 MiB target"; fi
+          if [ "$bytes" -gt 104857600 ]; then echo "::warning::Map exceeds GitHub repository file limit"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netherlands-pmtiles
+          path: output/
+          compression-level: 0
+          retention-days: 30
