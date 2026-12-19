@@ -4,7 +4,7 @@ const routes=['/','/diensten/','/projecten/','/over-nvo/','/werken-bij/','/nieuw
 for(const width of [320,640,1280]){
 test('reflow and user text spacing '+width,async({browser})=>{
 const context=await browser.newContext({viewport:{width,height:800}});const page=await context.newPage();
-for(const path of routes){await page.goto(origin+path);await page.addStyleTag({content:'* {line-height:1.5 !important;letter-spacing:.12em !important;word-spacing:.16em !important;} p {margin-bottom:2em !important;}'});await page.evaluate(()=>document.fonts.ready);expect(await page.evaluate(()=>document.documentElement.scrollWidth),path).toBeLessThanOrEqual(width+2);await expect(page.locator('h1')).toBeVisible();}
+for(const path of routes){await page.goto(origin+path);await page.addStyleTag({content:'* {line-height:1.5 !important;letter-spacing:.12em !important;word-spacing:.16em !important;} p {margin-bottom:2em !important;}'});await page.evaluate(()=>document.fonts.ready);expect(await page.evaluate(()=>document.documentElement.scrollWidth),path+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2).slice(0,20).map(e=>({tag:e.tagName,cls:String(e.className),right:e.getBoundingClientRect().right}))))).toBeLessThanOrEqual(width+2);await expect(page.locator('h1')).toBeVisible();}
 await context.close();
 });}
 test('accessible names and image alternatives',async({page})=>{
