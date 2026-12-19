@@ -1,11 +1,13 @@
 ---
 import {jobs} from '../data/demo';
+interface Props { presetRole?: string }
+const { presetRole }=Astro.props;
 ---
 <section id="sollicitatie" class="nvo-card" aria-labelledby="application-title">
 <h2 id="application-title">Sollicitatie – demonstratie</h2><p class="my-3">Gebruik uitsluitend fictieve gegevens. Er wordt niets verzonden of opgeslagen.</p>
-<form id="application-wizard" autocomplete="off" method="post" action="#sollicitatie">
+<form id="application-wizard" data-preset-role={presetRole} autocomplete="off" method="post" action="#sollicitatie">
 <p id="application-progress" aria-live="polite" class="my-4 font-bold">Stap 1 van 4 – Functie</p>
-<fieldset data-step="0" disabled><legend class="font-bold">Gewenste functie</legend><label for="application-role">Functie</label><select id="application-role" name="functie" required class="block w-full border rounded p-2"><option value="">Maak een keuze</option>{jobs.map(j=><option value={j.title}>{j.title}</option>)}<option>Open sollicitatie</option></select></fieldset>
+<fieldset data-step="0" disabled><legend class="font-bold">Gewenste functie</legend><label for="application-role">Functie</label><select id="application-role" name="functie" required class="block w-full border rounded p-2"><option value="" selected={!presetRole}>Maak een keuze</option>{jobs.map(j=><option value={j.title} selected={j.title===presetRole}>{j.title}</option>)}<option>Open sollicitatie</option></select></fieldset>
 <fieldset data-step="1" hidden disabled><legend class="font-bold">Contactgegevens</legend><label for="application-name">Naam</label><input id="application-name" name="naam" required class="block w-full border rounded p-2"/><label for="application-email">E-mailadres</label><input id="application-email" name="email" type="email" required class="block w-full border rounded p-2"/></fieldset>
 <fieldset data-step="2" hidden disabled><legend class="font-bold">Motivatie en beschikbaarheid</legend><label for="application-motivation">Motivatie</label><textarea id="application-motivation" name="motivatie" required rows="4" class="block w-full border rounded p-2"></textarea><label for="application-availability">Beschikbaarheid</label><input id="application-availability" name="beschikbaarheid" required class="block w-full border rounded p-2"/></fieldset>
 <fieldset data-step="3" hidden disabled><legend class="font-bold">Controle</legend><dl id="application-review" class="space-y-2 break-words"></dl><label class="flex gap-2 mt-4"><input type="checkbox" required name="confirm"/> Ik begrijp dat dit een demonstratie is en er niets wordt verzonden.</label></fieldset>
@@ -19,7 +21,7 @@ form.dataset.initialized='true';
 const steps=Array.from(form.querySelectorAll<HTMLFieldSetElement>('fieldset'));
 const back=form.querySelector<HTMLButtonElement>('#application-back')!,next=form.querySelector<HTMLButtonElement>('#application-next')!,submit=form.querySelector<HTMLButtonElement>('#application-submit')!,progress=form.querySelector<HTMLElement>('#application-progress')!,status=form.querySelector<HTMLElement>('#application-status')!;
 const role=form.querySelector<HTMLSelectElement>('#application-role')!;
-const params=new URLSearchParams(location.search),requested=params.get('functie');if(requested&&Array.from(role.options).some(o=>o.value===requested))role.value=requested;
+const params=new URLSearchParams(location.search),requested=params.get('functie');if(!form.dataset.presetRole&&requested&&Array.from(role.options).some(o=>o.value===requested))role.value=requested;
 next.disabled=false;
 let step=0;
 function show(focus=false){steps.forEach((s,i)=>{s.hidden=i!==step;s.disabled=i!==step;});back.hidden=step===0;next.hidden=step===3;submit.hidden=step!==3;submit.disabled=step!==3;progress.textContent='Stap '+(step+1)+' van 4 – '+['Functie','Contactgegevens','Motivatie','Controle'][step];if(step===3){const review=form!.querySelector('#application-review')!;review.replaceChildren();for(const [id,label] of [['role','Functie'],['name','Naam'],['email','E-mailadres'],['motivation','Motivatie'],['availability','Beschikbaarheid']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.className='font-bold';dt.textContent=label;dd.textContent=form!.querySelector<HTMLInputElement>('#application-'+id)!.value;review.append(dt,dd);}}if(focus)steps[step].querySelector<HTMLElement>('input,select,textarea')?.focus();}
@@ -29,3 +31,7 @@ next.addEventListener('click',advance);back.addEventListener('click',()=>{step--
 }
 document.addEventListener('astro:page-load',setupApplication);
 </script>
+
+<style>
+#sollicitatie{scroll-margin-top:2rem}
+</style>

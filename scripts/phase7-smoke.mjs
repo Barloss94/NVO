@@ -54,6 +54,11 @@ try{
      for(const image of images)image.loading='eager';
      await Promise.all(images.map(async image=>{try{await image.decode();}catch{throw new Error('Image failed: '+(image.currentSrc||image.src));}}));
    });
+   if(/^\/NVO\/werken-bij\/[^/]+\/$/.test(route)){
+     assert.equal(await page.locator('main form').count(),1,'One application per vacancy');
+     assert.equal(await page.locator('#application-role').inputValue(),(await page.locator('h1').textContent()).trim(),'Correct vacancy preselection');
+     assert.equal(await page.getByRole('link',{name:'Bekijk demonstratieformulier'}).getAttribute('href'),'#sollicitatie');
+   }
    result.pages.push(route);
  }
  await page.goto(origin+base+'over-nvo/');
@@ -80,6 +85,7 @@ try{
   await choices.getByRole('link',{name:label}).click();
   await page.waitForURL(origin+base+'contact/'+type+'/');
   assert.equal(await page.locator('main form').count(),1,'One isolated form per contact page');
+  if(type==='sollicitatie')assert.equal(await page.locator('#application-role').inputValue(),'','Standalone application must allow a free selection');
   if(type!=='algemeen'){await page.getByRole('link',{name:'Alle contactmogelijkheden'}).click();await page.waitForURL(origin+base+'contact/');}
  }
  const form=page.locator('#algemeen form');
