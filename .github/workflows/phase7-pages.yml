@@ -1,0 +1,67 @@
+name: Phase 7 - Example publication
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the PUBLIC demo (confirm demo content and image permission first)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: nvo-phase7-pages
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NVO_PAGES_DEMO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm audit --audit-level=low
+      - run: npm run check
+      - run: npm run build
+      - run: node scripts/prepare-pages-demo.mjs
+      - run: node scripts/security-scan.mjs
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Validate demo at its Pages base path
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/nvo-phase7-preview.log 2>&1 &
+          node scripts/phase7-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase7-verification
+          path: |
+            phase7-report.json
+            security-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase7-verified-demo
+          path: dist/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          path: dist/
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified demo
+        id: deployment
+        uses: actions/deploy-pages@v4

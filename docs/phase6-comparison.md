@@ -1,2 +1,6 @@
 # Phase 6 acceptance
 Compare NVO with https://venn.nl/ using equivalent pages and identical viewport sizes 1920x1080, 768x1024, 390x844. Capture full-page screenshots, run equivalent navigation and contact scenarios, Lighthouse and axe. Record missing equivalent pages as not applicable, not zero. Score 0–10 with evidence: design 25%, UX 20%, functionality 15%, content 10%, performance 10%, mobile 10%, accessibility 5%, SEO 5%. Target NVO >=8.5, advantage >=1.0, no category worse, no critical defects, all regression workflows pass, zero known npm vulnerabilities, personal approval. Do not penalize intentional preview noindex or demo content; flag as release gates. No publication. No scores until evidence is reviewed. VENN public site is read-only: no submissions or intrusive testing.
+
+
+## Definitieve afsluiting – 20 december 2026
+Barry heeft de visuele beoordeling en fase 6 definitief geaccepteerd. De plus-één-puntambitie is geen absolute eis boven de maximale score van 10; de beperkte beschikbaarheid van bedrijfsfotografie is geen resterende blokkade voor deze geaccepteerde voorbeeldwebsite. De 11 uitgevoerde workflows op `64908118459bddb5342821bc6131b22d80d37689` zijn geslaagd. Geen verdere ontwerpiteraties. Fase 7 betreft de afzonderlijke voorbeeldpublicatie, niet de officiële productiesite.

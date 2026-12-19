@@ -102,3 +102,7 @@ main img[src*="nvo-verkeersregelaars-duo"]{object-position:center 25%}
 .nvo-photo-sector{position:relative;isolation:isolate;overflow:hidden}
 .nvo-photo-sector .nvo-sector-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:-2}
 .nvo-photo-sector::before{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(20,43,61,.98),rgba(20,43,61,.48));z-index:-1;pointer-events:none}
+
+/* The public example carries a small, explicit demo label, only on Pages. */
+html[data-pages-demo="true"] .nvo-home-intro{padding-top:8rem}
+@media(max-width:767px){html[data-pages-demo="true"] .nvo-home-intro{padding-top:7rem}}
