@@ -1,0 +1,2 @@
+# Fase 3F
+CSS, GSAP en Astro ClientRouter; korte crossfade/zoom, subtiele scrollanimatie, systeemvoorkeur en handmatige vermindering (functionele lokale opslag). Fotogalerij met native dialog, toetsenbord, swipe en optionele pauzeerbare diavoorstelling. Bestaande video met native bediening, geen autoplay. Nog te testen: navigatie, kaart en formulier na clientrouter, galerij, bewegingsvoorkeuren, visuele controle. Video-inhoud en eventuele ondertiteling/transcript moeten worden beoordeeld vóór acceptatie.

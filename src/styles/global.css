@@ -30,3 +30,11 @@ h2 { font-size: clamp(1.8rem, 4vw, 3rem); }
 @media(prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
 
 html{scroll-padding-top:110px}.nvo-hero{padding-top:100px;position:relative}.nvo-sector{background:linear-gradient(145deg,#142b3d,#204b5c)}.nvo-card p{overflow-wrap:anywhere}main :is(h2,h3){scroll-margin-top:110px}@media(max-width:1023px){body{padding-bottom:calc(60px + env(safe-area-inset-bottom))}}@media(prefers-reduced-motion:reduce){.site-header{transition:none!important}}
+
+[hidden]{display:none!important}
+@keyframes nvo-out{to{opacity:0;transform:scale(.995)}}@keyframes nvo-in{from{opacity:0;transform:scale(1.005)}}
+::view-transition-old(root){animation:160ms ease both nvo-out}::view-transition-new(root){animation:220ms ease both nvo-in}
+html[data-motion="reduce"] *,html[data-motion="reduce"] *::before,html[data-motion="reduce"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html[data-motion="reduce"]::view-transition-old(root),html[data-motion="reduce"]::view-transition-new(root){animation:none!important}
+@media(prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none!important}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){html:not([data-motion="reduce"]) .nvo-photo-sector{transition:transform .25s ease}html:not([data-motion="reduce"]) .nvo-photo-sector:hover{transform:translateY(-3px)}}
