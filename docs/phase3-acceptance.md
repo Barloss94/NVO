@@ -1,0 +1,3 @@
+# Fase 3H – integrale acceptatie
+
+3A–3G: geïmplementeerd en persoonlijk geaccepteerd. 3H: integrale regressie van kaart, portfolio, detailpagina’s, multimedia, formulieren en publieke routes, inclusief lokale assets, noindex en geen externe requests. Desktop en mobiel Chromium. Geen publicatie. Demo-inhoud en privacycontrole van echte beelden blijven publicatievoorwaarden; hosting-rangecontrole, uitgebreide browsermatrix en definitieve VENN-vergelijking volgen in latere fasen. Status: acceptatietests gestart; pas na geslaagde resultaten en visuele beoordeling gereed voor persoonlijke acceptatie.
