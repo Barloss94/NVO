@@ -1,0 +1,34 @@
+name: Phase 4D performance checks
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - run: npm install --no-save lighthouse
+      - run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
+          mkdir -p performance-results
+          for route in home diensten projecten over-nvo werken-bij nieuws contact; do
+            path="/$route/"
+            if [ "$route" = home ]; then path=/; fi
+            for profile in mobile desktop; do
+              preset=""
+              if [ "$profile" = desktop ]; then preset="--preset=desktop"; fi
+              npx lighthouse "http://127.0.0.1:4321$path" $preset --only-categories=performance --chrome-flags="--headless --no-sandbox" --output=json --output-path="performance-results/$route-$profile.json" --quiet
+            done
+          done
+          node scripts/performance-report.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-results
+          path: performance-results/

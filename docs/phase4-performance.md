@@ -1,0 +1,2 @@
+# Phase 4D – Performance
+Baseline: Lighthouse mobile and desktop on seven primary routes. Targets: performance >=90, lab LCP <=2500ms, CLS <=0.1. TBT recorded as lab responsiveness proxy, not INP. Real-user INP and field CWV cannot be established before launch. No analytics or tracking added. Optimize assets based on measured bottlenecks; preserve real imagery, local fonts, map and video controls. No publication.
