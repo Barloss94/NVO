@@ -24,6 +24,22 @@ async function walk(dir){
     await sharp(p).rotate().resize(options).webp({quality:homepageAsset?70:76}).toFile(out.replace('.webp','-'+width+'.webp'));
    }
   }
+  if(portrait){
+   // Match the existing 25% vertical focal point in the mobile hero.
+   // Preserve the full original and regular portrait sizes for all other uses.
+   const {data,info}=await sharp(p).rotate().raw().toBuffer({resolveWithObject:true});
+   const cropHeight=Math.round(info.width*10/16);
+   const top=Math.max(0,Math.round((info.height-cropHeight)*.25));
+   if(cropHeight<=info.height){
+    for(const width of [480,640,756]){
+     await sharp(data,{raw:{width:info.width,height:info.height,channels:info.channels}})
+      .extract({left:0,top,width:info.width,height:cropHeight})
+      .resize({width,withoutEnlargement:true})
+      .webp({quality:69})
+      .toFile(out.replace('.webp','-hero-'+width+'.webp'));
+    }
+   }
+  }
   console.log(p,(await fs.stat(p)).size,'=>',(await fs.stat(out)).size);
  }
 }

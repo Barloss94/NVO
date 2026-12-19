@@ -37,7 +37,13 @@ test('phase 6 reserved logo dimensions and responsive portrait source',async({br
  await expect(logo).toHaveAttribute('height','368');
  const portrait=page.locator('.nvo-editorial-media img');
  await portrait.evaluate(img=>img.decode());
- expect(await portrait.evaluate(img=>img.naturalHeight>img.naturalWidth)).toBe(true);
+ const source=await portrait.evaluate(img=>({url:img.currentSrc,ratio:img.naturalWidth/img.naturalHeight}));
+ expect(source.url).toMatch(/-hero-(480|640|756)\.webp$/);
+ expect(source.ratio).toBeGreaterThan(1.55);
+ expect(source.ratio).toBeLessThan(1.65);
+ const response=await page.request.get(source.url);
+ expect(response.ok()).toBe(true);
+ expect((await response.body()).byteLength).toBeLessThan(95*1024);
  await page.goto(origin+'/');
  for(const photo of await page.locator('.nvo-sector-photo').all()){
   await expect(photo).toHaveAttribute('loading','lazy');
