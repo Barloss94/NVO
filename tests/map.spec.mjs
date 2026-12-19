@@ -39,6 +39,7 @@ await map.scrollIntoViewIfNeeded();await ready();
 await expect(map).toHaveAttribute('data-map-theme','dark');
 await expect(map).toHaveAttribute('data-background','#263c4b');
 await expect.poll(async()=>Number(await map.getAttribute('data-cluster-count'))).toBeGreaterThan(0);
+const center=JSON.parse(await map.getAttribute('data-camera-center'));expect(center[0]).toBeGreaterThan(4.8);expect(center[0]).toBeLessThan(5.8);expect(center[1]).toBeGreaterThan(51.8);expect(center[1]).toBeLessThan(52.5);await map.screenshot({path:'test-results/netherlands-overview-'+viewport.width+'.png'});
 const before=Number(await map.getAttribute('data-zoom'));
 const cluster=JSON.parse(await map.getAttribute('data-clusters-position'));
 await canvas.click({position:cluster});
