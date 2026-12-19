@@ -1,0 +1,15 @@
+import {test,expect} from '@playwright/test';
+const origin='http://127.0.0.1:4321';
+const routes=['/','/diensten/','/projecten/','/over-nvo/','/werken-bij/','/nieuws/','/contact/','/privacy/'];
+for(const width of [320,640,1280]){
+test('reflow and user text spacing '+width,async({browser})=>{
+const context=await browser.newContext({viewport:{width,height:800}});const page=await context.newPage();
+for(const path of routes){await page.goto(origin+path);await page.addStyleTag({content:'* {line-height:1.5 !important;letter-spacing:.12em !important;word-spacing:.16em !important;} p {margin-bottom:2em !important;}'});await page.evaluate(()=>document.fonts.ready);expect(await page.evaluate(()=>document.documentElement.scrollWidth),path).toBeLessThanOrEqual(width+2);await expect(page.locator('h1')).toBeVisible();}
+await context.close();
+});}
+test('accessible names and image alternatives',async({page})=>{
+for(const path of routes){await page.goto(origin+path);expect(await page.locator('img:not([alt])').count(),path).toBe(0);const snapshot=await page.locator('body').ariaSnapshot();expect(snapshot,path).toContain('main');expect(snapshot,path).toContain('heading');}
+});
+test('mobile primary navigation target sizes',async({browser})=>{
+const context=await browser.newContext({viewport:{width:390,height:844}});const page=await context.newPage();await page.goto(origin+'/');for(const el of await page.locator('#menu-toggle,.mobile-actions a').all()){const b=await el.boundingBox();expect(b.width).toBeGreaterThanOrEqual(24);expect(b.height).toBeGreaterThanOrEqual(24);}await context.close();
+});
