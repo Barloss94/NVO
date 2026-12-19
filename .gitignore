@@ -3,3 +3,6 @@ dist/
 .astro/
 .env
 .env.*
+
+# Generated optimized derivatives
+public/images/**/*.webp
