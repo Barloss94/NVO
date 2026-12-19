@@ -1,3 +1,3 @@
 # Detailpagina's (3E)
 
-Gedeelde detailheader, broodkruimels, projectkenmerken, gerelateerde inhoud, vacaturekenmerken en nieuwscategorieën. Demonstratie-inhoud blijft fictief. Open: uitgebreide redactionele inhoud, sollicitatiewizard en automatische functie-invulling in contactformulier, functionele en visuele acceptatie. Geen publicatie.
+Gedeelde detailheader, broodkruimels, projectkenmerken, gerelateerde inhoud, functiegebonden werkzaamheden, nieuwscategorieën en artikelparagrafen. Vierstaps-demonstratiesollicitatie met functieselectie en validatie; geen verzending of opslag. Browserchecks op 1280 en 390 pixels, screenshots van alle detailpagina's en sollicitatiecontrole. Definitieve visuele acceptatie en inhoudelijke controle van projectteksten blijven vereist. Geen publicatie.
