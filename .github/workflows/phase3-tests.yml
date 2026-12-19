@@ -16,7 +16,7 @@ jobs:
       - run: npm run check && npm run build
       - name: Dependency audit (full report)
         run: npm audit --json > npm-audit.json || true
-      - run: npm install --no-save @playwright/test
+      - run: npm install --no-save @playwright/test @axe-core/playwright
       - run: npx playwright install --with-deps chromium
       - run: |
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
