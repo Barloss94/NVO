@@ -3,7 +3,7 @@ import {jobs} from '../data/demo';
 ---
 <section id="sollicitatie" class="nvo-card mt-8 max-w-3xl" aria-labelledby="application-title">
 <h2 id="application-title">Sollicitatie – demonstratie</h2><p class="my-3">Gebruik uitsluitend fictieve gegevens. Er wordt niets verzonden of opgeslagen.</p>
-<form id="application-wizard" autocomplete="off">
+<form id="application-wizard" autocomplete="off" method="post" action="#sollicitatie">
 <p id="application-progress" aria-live="polite" class="my-4 font-bold">Stap 1 van 4 – Functie</p>
 <fieldset data-step="0"><legend class="font-bold">Gewenste functie</legend><label for="application-role">Functie</label><select id="application-role" name="functie" required class="block w-full border rounded p-2"><option value="">Maak een keuze</option>{jobs.map(j=><option value={j.title}>{j.title}</option>)}<option>Open sollicitatie</option></select></fieldset>
 <fieldset data-step="1" hidden disabled><legend class="font-bold">Contactgegevens</legend><label for="application-name">Naam</label><input id="application-name" name="naam" required class="block w-full border rounded p-2"/><label for="application-email">E-mailadres</label><input id="application-email" name="email" type="email" required class="block w-full border rounded p-2"/></fieldset>
@@ -12,8 +12,10 @@ import {jobs} from '../data/demo';
 <div class="flex flex-wrap gap-3 mt-6"><button type="button" id="application-back" class="nvo-button nvo-button--outline" hidden>Vorige</button><button type="button" id="application-next" class="nvo-button nvo-button--primary">Volgende</button><button type="submit" id="application-submit" class="nvo-button nvo-button--primary" hidden>Test sollicitatie</button></div><p id="application-status" role="status" class="mt-4"></p>
 </form></section>
 <script>
+function setupApplication(){
 const form=document.querySelector<HTMLFormElement>('#application-wizard');
-if(form){
+if(form && !form.dataset.initialized){
+form.dataset.initialized='true';
 const steps=Array.from(form.querySelectorAll<HTMLFieldSetElement>('fieldset'));
 const back=form.querySelector<HTMLButtonElement>('#application-back')!,next=form.querySelector<HTMLButtonElement>('#application-next')!,submit=form.querySelector<HTMLButtonElement>('#application-submit')!,progress=form.querySelector<HTMLElement>('#application-progress')!,status=form.querySelector<HTMLElement>('#application-status')!;
 const role=form.querySelector<HTMLSelectElement>('#application-role')!;
@@ -23,4 +25,6 @@ function show(focus=false){steps.forEach((s,i)=>{s.hidden=i!==step;s.disabled=i!
 function advance(){if(!form!.reportValidity())return;if(step<3){step++;show(true);}}
 next.addEventListener('click',advance);back.addEventListener('click',()=>{step--;show(true);});form.addEventListener('submit',e=>{e.preventDefault();if(step<3){advance();return;}if(!form.reportValidity())return;form.reset();step=0;show();form.querySelector('#application-review')!.replaceChildren();status.textContent='Demonstratie voltooid. Er zijn geen gegevens verzonden of opgeslagen.';});show();if(params.get('type')==='sollicitatie')document.querySelector('#sollicitatie')?.scrollIntoView();
 }
+}
+document.addEventListener('astro:page-load',setupApplication);
 </script>
