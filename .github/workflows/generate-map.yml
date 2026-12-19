@@ -26,18 +26,28 @@ jobs:
           SOURCE_URL: ${{ inputs.source_url }}
         run: |
           set -euo pipefail
-          if [ -z "$SOURCE_URL" ]; then
-            SOURCE_URL=$(python3 - <<'PY'
-          import urllib.request,re
-          page=urllib.request.urlopen('https://build-metadata.protomaps.dev/builds.json',timeout=60).read().decode()
-          dates=sorted(set(re.findall(r'\b20\d{6}\.pmtiles\b',page)))
-          if not dates: raise SystemExit('No dated PMTiles source found in metadata; provide source_url manually.')
-          print('https://build.protomaps.com/'+dates[-1])
-          PY
-            )
-          fi
           mkdir -p output
-          go-pmtiles extract "$SOURCE_URL" output/netherlands.pmtiles --bbox=3.2,50.7,7.3,53.6 --maxzoom=11
+          candidates=()
+          if [ -n "$SOURCE_URL" ]; then candidates+=("$SOURCE_URL"); fi
+          for days in 1 2 3 4 5 6 7; do
+            candidates+=("https://build.protomaps.com/$(date -u -d "$days days ago" +%Y%m%d).pmtiles")
+          done
+          candidates+=("https://build.protomaps.com/20261206.pmtiles" "https://build.protomaps.com/20260811.pmtiles" "https://build.protomaps.com/20260722.pmtiles")
+          success=false
+          for candidate in "${candidates[@]}"; do
+            echo "Testing $candidate"
+            if ! go-pmtiles show "$candidate" > /tmp/source-metadata.txt 2>&1; then
+              tail -n 5 /tmp/source-metadata.txt
+              continue
+            fi
+            rm -f output/netherlands.pmtiles
+            if go-pmtiles extract "$candidate" output/netherlands.pmtiles --bbox=3.2,50.7,7.3,53.6 --maxzoom=11 && go-pmtiles verify output/netherlands.pmtiles; then
+              SOURCE_URL="$candidate"
+              success=true
+              break
+            fi
+          done
+          if [ "$success" != true ]; then echo "::error::All map sources failed"; exit 1; fi
           go-pmtiles show output/netherlands.pmtiles | tee output/metadata.txt
           go-pmtiles verify output/netherlands.pmtiles
           printf '%s\n' "$SOURCE_URL" > output/source.txt
