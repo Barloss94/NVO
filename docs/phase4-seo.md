@@ -1,0 +1,2 @@
+# Phase 4C – Technical SEO
+Preview remains noindex/nofollow and robots disallow all. Canonical and social metadata use provisional production origin https://nvo.academy; confirm before launch. Sitemap intentionally empty until publication approval. Demonstration content must be removed or replaced; never publish fictitious JobPosting or NewsArticle schema. Organization schema uses name and general email only. Final production sitemap, redirects, canonical origin and indexing switch require release acceptance. Automated SEO checks run within integrated acceptance.
