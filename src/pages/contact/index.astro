@@ -15,7 +15,7 @@ const options=[
    <h1>Contact</h1>
    <p class="mt-4 text-xl text-nvo-steel max-w-2xl">Waar kunnen we u mee helpen? Kies wat bij uw vraag past.</p>
    <nav aria-label="Contactmogelijkheden" class="contact-options grid gap-4 lg:grid-cols-3 mt-8">
-    {options.map(({id,title,description,icon:Icon})=><a href={base+'/contact/'+id+'/'} class="nvo-card contact-option" aria-labelledby={'contact-'+id} aria-describedby={'contact-description-'+id}>
+    {options.map(({id,title,description,icon:Icon})=><a href={base+'/contact/'+id+'/'} class="nvo-card contact-option">
      <span class="contact-icon"><Icon size={28} aria-hidden="true"/></span>
      <div class="min-w-0"><h2 id={'contact-'+id}>{title}</h2><p id={'contact-description-'+id} class="mt-2">{description}</p></div>
      <span class="contact-arrow" aria-hidden="true"><ArrowRight size={24}/></span>

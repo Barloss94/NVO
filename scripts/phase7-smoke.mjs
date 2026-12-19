@@ -77,7 +77,7 @@ try{
  const choices=page.getByRole('navigation',{name:'Contactmogelijkheden'});
  assert.equal(await choices.getByRole('link').count(),3);
  for(const [type,label] of [['project','Project / offerte'],['sollicitatie','Sollicitatie'],['algemeen','Algemene vraag']]){
-  await choices.getByRole('link',{name:label,exact:true}).click();
+  await choices.getByRole('link',{name:label}).click();
   await page.waitForURL(origin+base+'contact/'+type+'/');
   assert.equal(await page.locator('main form').count(),1,'One isolated form per contact page');
   if(type!=='algemeen'){await page.getByRole('link',{name:'Alle contactmogelijkheden'}).click();await page.waitForURL(origin+base+'contact/');}

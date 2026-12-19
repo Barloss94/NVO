@@ -9,7 +9,7 @@ const choices=page.getByRole('navigation',{name:'Contactmogelijkheden'});
 await expect(choices.getByRole('link')).toHaveCount(3);
 await page.screenshot({path:'test-results/contact-keuze-'+viewport.width+'.png',fullPage:true});
 for(const type of ['algemeen','project']){
-await page.getByRole('navigation',{name:'Contactmogelijkheden'}).getByRole('link',{name:type==='algemeen'?'Algemene vraag':'Project / offerte',exact:true}).click();
+await page.getByRole('navigation',{name:'Contactmogelijkheden'}).getByRole('link',{name:type==='algemeen'?'Algemene vraag':'Project / offerte'}).click();
 await expect(page).toHaveURL(origin+'/contact/'+type+'/');
 await expect(page.locator('main form')).toHaveCount(1);
 const form=page.locator('#'+type+' form');const submit=form.getByRole('button',{name:'Test formulier'});
@@ -19,7 +19,7 @@ if(type==='project'){await form.getByLabel('Organisatie').fill('Test BV');await 
 await submit.click();await expect(form.getByRole('checkbox')).toBeFocused();await form.getByRole('checkbox').check();await page.screenshot({fullPage:true,path:'test-results/'+type+'-'+viewport.width+'.png'});await submit.click();await expect(form.getByRole('status')).toContainText('geen gegevens verzonden of opgeslagen');await expect(form.getByLabel('Naam',{exact:true})).toHaveValue('');
 await page.getByRole('link',{name:'Alle contactmogelijkheden'}).click();await expect(page).toHaveURL(origin+'/contact/');
 }
-await page.getByRole('navigation',{name:'Contactmogelijkheden'}).getByRole('link',{name:'Sollicitatie',exact:true}).click();
+await page.getByRole('navigation',{name:'Contactmogelijkheden'}).getByRole('link',{name:'Sollicitatie'}).click();
 await expect(page).toHaveURL(origin+'/contact/sollicitatie/');await expect(page.locator('main form')).toHaveCount(1);await expect(page.locator('#application-next')).toBeEnabled();
 await page.locator('a[aria-label="NVO home"]').click();await expect(page).toHaveURL(origin+'/');await page.locator('a[href="/contact/project/"]').filter({visible:true}).first().click();await expect(page).toHaveURL(origin+'/contact/project/');await expect(page.locator('#project button[type=submit]')).toBeEnabled();
 await page.goto(origin+'/contact/?type=project');await expect(page).toHaveURL(origin+'/contact/project/');
@@ -31,7 +31,7 @@ test('forms disabled without JavaScript '+viewport.width,async({browser})=>{
 const page=await browser.newPage({viewport,javaScriptEnabled:false});const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
 for(const [id,label] of [['algemeen','Algemene vraag'],['project','Project / offerte'],['sollicitatie','Sollicitatie']]){
  await page.goto(origin+'/contact/');await expect(page.locator('main form')).toHaveCount(0);
- await page.getByRole('navigation',{name:'Contactmogelijkheden'}).getByRole('link',{name:label,exact:true}).click();
+ await page.getByRole('navigation',{name:'Contactmogelijkheden'}).getByRole('link',{name:label}).click();
  await expect(page).toHaveURL(origin+'/contact/'+id+'/');await expect(page.locator('main form')).toHaveCount(1);
  if(id==='sollicitatie'){await expect(page.locator('#application-next')).toBeDisabled();await expect(page.locator('#application-submit')).toBeDisabled();await expect(page.locator('#application-role')).toBeDisabled();}
  else{await expect(page.locator('#'+id+' button[type=submit]')).toBeDisabled();await expect(page.locator('#'+id+' input[name=naam]')).toBeDisabled();}
