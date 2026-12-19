@@ -44,3 +44,6 @@ html[data-motion="reduce"]::view-transition-old(root),html[data-motion="reduce"]
 
 /* Long Dutch compound headings must wrap on narrow screens. */
 main :is(h1,h2,h3),main nav[aria-label='Broodkruimel'] span{overflow-wrap:anywhere;min-width:0}main figure{max-width:100%;min-width:0}main img{max-width:100%}.nvo-button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* Prefer Dutch hyphenation to arbitrary compound-word breaks. */
+main :is(h1,h2,h3){hyphens:auto}

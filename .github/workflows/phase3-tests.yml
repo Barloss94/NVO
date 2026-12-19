@@ -14,14 +14,24 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run check && npm run build
+      - name: Dependency audit (full report)
+        run: npm audit --json > npm-audit.json || true
       - run: npm install --no-save @playwright/test
       - run: npx playwright install --with-deps chromium
       - run: |
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
+          curl -fsS -D /tmp/range-headers -H 'Range: bytes=0-127' http://127.0.0.1:4321/maps/netherlands.pmtiles -o /tmp/range-bytes
+          cat /tmp/range-headers
+          grep -Ei '^HTTP/[^ ]+ 206' /tmp/range-headers
+          grep -Ei '^content-range: bytes 0-127/' /tmp/range-headers
+          test "$(wc -c </tmp/range-bytes)" -eq 128
           npx playwright test tests --reporter=list --workers=1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: phase3-test-results
-          path: test-results/
+          path: |
+            test-results/
+            npm-audit.json
+            /tmp/range-headers
