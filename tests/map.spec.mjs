@@ -63,7 +63,8 @@ await page.goto('http://127.0.0.1:4321/projecten/');
 await map.scrollIntoViewIfNeeded();await ready();
 for(const sector of ['bouw-infra','mobiliteit-evenementen']){
 await page.getByRole('combobox',{name:'Sector',exact:true}).selectOption(sector);
-await map.scrollIntoViewIfNeeded();
+await expect(page.getByRole('status')).toContainText('6 projecten');
+await map.scrollIntoViewIfNeeded();await ready();
 await expect.poll(async()=>Number(await map.getAttribute('data-point-count'))+Number(await map.getAttribute('data-cluster-count'))).toBeGreaterThan(0);
 for(let i=0;i<5;i++){
 const icons=JSON.parse(await map.getAttribute('data-rendered-icons')||'[]');
