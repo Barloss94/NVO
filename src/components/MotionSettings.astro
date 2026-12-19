@@ -3,10 +3,39 @@
 (()=>{function apply(){let v='system';try{v=localStorage.getItem('nvo-motion')||'system'}catch{}document.documentElement.dataset.motion=v;const s=document.querySelector('#nvo-motion');if(s){s.value=v;s.onchange=()=>{try{localStorage.setItem('nvo-motion',s.value)}catch{}document.documentElement.dataset.motion=s.value;document.dispatchEvent(new Event('nvo-motion-change'))}}}apply();document.addEventListener('astro:page-load',apply);document.addEventListener('astro:after-swap',apply)})();
 </script>
 <script>
-import {gsap} from 'gsap';
+// Fetch GSAP only when a below-the-fold animation is actually needed.
+type Gsap=typeof import('gsap').gsap;
+let gsap:Gsap|undefined;
+let loading:Promise<Gsap>|undefined;
 let observer:IntersectionObserver|undefined;
 let animated:Element[]=[];
-function stop(){observer?.disconnect();gsap.killTweensOf(animated);gsap.set(animated,{clearProps:'transform,opacity'});animated=[]}
-function setup(){stop();if(matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='reduce')return;observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){observer?.unobserve(entry.target);animated.push(entry.target);gsap.fromTo(entry.target,{y:12,opacity:.85},{y:0,opacity:1,duration:.45,ease:'power2.out',clearProps:'transform,opacity'})}}},{threshold:.15});document.querySelectorAll('main .nvo-section:not(:first-child) h2,main .nvo-photo-sector').forEach(e=>observer?.observe(e))}
-document.addEventListener('astro:page-load',setup);document.addEventListener('astro:before-swap',stop);document.addEventListener('nvo-motion-change',setup);matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',setup);
+let cycle=0;
+function stop(){
+ cycle++;observer?.disconnect();
+ if(gsap&&animated.length){gsap.killTweensOf(animated);gsap.set(animated,{clearProps:'transform,opacity'});}
+ animated=[];
+}
+async function animate(target:Element,run:number){
+ try{
+  gsap=await (loading??=import('gsap').then(module=>module.gsap));
+  if(run!==cycle||!target.isConnected)return;
+  animated.push(target);
+  gsap.fromTo(target,{y:12,opacity:.85},{y:0,opacity:1,duration:.45,ease:'power2.out',clearProps:'transform,opacity'});
+ }catch{loading=undefined;}
+}
+function setup(){
+ stop();
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='reduce')return;
+ const run=cycle;
+ observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(entry.isIntersecting){observer?.unobserve(entry.target);void animate(entry.target,run);}
+  }
+ },{threshold:.15});
+ document.querySelectorAll('main .nvo-section:not(:first-child) h2,main .nvo-photo-sector').forEach(e=>observer?.observe(e));
+}
+document.addEventListener('astro:page-load',setup);
+document.addEventListener('astro:before-swap',stop);
+document.addEventListener('nvo-motion-change',setup);
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',setup);
 </script>

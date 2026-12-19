@@ -27,3 +27,23 @@ test('phase 6 header controls stay on one line and desktop avoids duplicate menu
   await context.close();
  }
 });
+
+test('phase 6 reserved logo dimensions and responsive portrait source',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});
+ const page=await context.newPage();
+ await page.goto(origin+'/werken-bij/');
+ const logo=page.locator('#site-header img');
+ await expect(logo).toHaveAttribute('width','640');
+ await expect(logo).toHaveAttribute('height','368');
+ const portrait=page.locator('.nvo-editorial-media img');
+ await portrait.evaluate(img=>img.decode());
+ expect(await portrait.evaluate(img=>img.naturalHeight>img.naturalWidth)).toBe(true);
+ await page.goto(origin+'/');
+ for(const photo of await page.locator('.nvo-sector-photo').all()){
+  await expect(photo).toHaveAttribute('loading','lazy');
+  await expect(photo).toHaveAttribute('alt','');
+  await photo.scrollIntoViewIfNeeded();
+  await photo.evaluate(img=>img.decode());
+ }
+ await context.close();
+});

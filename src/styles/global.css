@@ -97,3 +97,8 @@ main .grid>*{min-width:0}
 
 /* Preserve faces when the portrait-format team image is cropped to landscape. */
 main img[src*="nvo-verkeersregelaars-duo"]{object-position:center 25%}
+
+/* Preserve the same sector-card composition while loading offscreen photography lazily. */
+.nvo-photo-sector{position:relative;isolation:isolate;overflow:hidden}
+.nvo-photo-sector .nvo-sector-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:-2}
+.nvo-photo-sector::before{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(20,43,61,.98),rgba(20,43,61,.48));z-index:-1;pointer-events:none}

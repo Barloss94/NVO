@@ -1,7 +1,10 @@
 ---
-interface Props { variant?: 'light' | 'dark' | 'simple'; background?: boolean; class?: string }
-const { variant = 'light', background = false, class: className } = Astro.props;
-const filename = variant === 'simple' ? 'NVO Logo Simple.webp' : 'NVO Logo ' + (variant === 'light' ? 'Light' : 'Dark') + (background ? '' : ' NB') + '.webp';
-const src = import.meta.env.BASE_URL.replace(/\/$/, '') + '/images/branding/' + encodeURIComponent(filename);
+interface Props { variant?: 'light' | 'dark' | 'simple'; background?: boolean; class?: string; sizes?:string; loading?:'eager'|'lazy' }
+const { variant='light', background=false, class:className, sizes, loading='eager' }=Astro.props;
+const filename=variant==='simple'?'NVO Logo Simple.webp':'NVO Logo '+(variant==='light'?'Light':'Dark')+(background?'':' NB')+'.webp';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'')+'/images/branding/';
+const src=base+encodeURIComponent(filename);
+const reserveSpace=variant!=='simple'&&!background;
+const srcset=reserveSpace&&sizes?[320,480,640].map(width=>base+encodeURIComponent(width===640?filename:filename.replace('.webp','-'+width+'.webp'))+' '+width+'w').join(', '):undefined;
 ---
-<img src={src} alt="NVO" class:list={['block h-auto max-w-full object-contain', className]} decoding="async" style="aspect-ratio:auto"/>
+<img src={src} srcset={srcset} sizes={srcset?sizes:undefined} width={reserveSpace?640:undefined} height={reserveSpace?368:undefined} alt="NVO" class:list={['block h-auto max-w-full object-contain',className]} loading={loading} decoding="async" />
