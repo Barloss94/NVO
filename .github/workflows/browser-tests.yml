@@ -1,0 +1,34 @@
+name: Phase 5A browser compatibility
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm install --no-save @playwright/test
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
+          npx playwright test tests/forms.spec.mjs tests/details.spec.mjs tests/accessibility-interaction.spec.mjs tests/browser-compat.spec.mjs --browser=${{ matrix.browser }} --workers=1 --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-${{ matrix.browser }}
+          path: test-results/

@@ -1,0 +1,2 @@
+# Phase 5 (condensed)
+5A: Chromium, Firefox and WebKit desktop/mobile viewport checks, navigation, map, gallery, forms and keyboard interactions. WebKit is a Safari engine proxy, not a real iOS device. Native assistive technology and video content checks remain manual. 5B: hosting security preparation, client secret exposure checks, release gates. Final visual review and VENN comparison in phase 6. No publication.
