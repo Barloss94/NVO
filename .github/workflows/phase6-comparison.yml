@@ -4,13 +4,13 @@ on:
   push:
     paths:
       - '.github/workflows/phase6-comparison.yml'
-      - 'scripts/phase6-comparison.mjs'
+      - 'scripts/phase6-*.mjs'
 permissions:
   contents: read
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +23,8 @@ jobs:
       - run: |
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
           node scripts/phase6-comparison.mjs
+          node scripts/phase6-scenarios.mjs
+          node scripts/phase6-performance.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
