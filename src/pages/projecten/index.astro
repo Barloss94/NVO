@@ -1,9 +1,10 @@
 ---
+import {projectImage} from '../../data/media';
 import Site from '../../layouts/Site.astro';
 import Section from '../../components/Section.astro';
 import Portfolio from '../../components/Portfolio';
 import {getCollection} from 'astro:content';
 const base=import.meta.env.BASE_URL.replace(/\/$/,'');
-const projects=(await getCollection('projects',({data})=>data.approved)).map(({id,data})=>({id,...data}));
+const projects=(await getCollection('projects',({data})=>data.approved)).map(({id,data})=>({id,...data,image:data.image??(data.demo?projectImage(data.sector):undefined),imageAlt:data.imageAlt??'Illustratief NVO-beeldmateriaal'}));
 ---
 <Site title="Projecten"><Section dark><p class="nvo-label text-nvo-teal">Portfolio</p><h1 class="my-6">Mobiliteit in de praktijk.</h1><p class="text-xl max-w-2xl">Ontdek projecten op het gebied van bouw, infrastructuur en evenementen.</p></Section><Section><Portfolio client:load projects={projects} base={base}/></Section></Site>
