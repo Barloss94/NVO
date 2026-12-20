@@ -12,6 +12,7 @@ function factory({member=false,limit=true,mediaRows=[]}={}){
  let w=null,s=null;const paths=[],calls=[];
  const database=async(path,o={})=>{calls.push(path);if(path.startsWith('rpc/'))return limit;if(path.startsWith('nvo_cms_members'))return member?[{user_id:uid}]:[];
  if(path.startsWith('nvo_cms_import_staging'))return path.includes('kind=eq.media-reference')?mediaRows:rows;
+ if(path.startsWith('nvo_cms_test_media'))return [];
  if(path.startsWith('nvo_cms_test_workspaces')){if(o.method==='POST'){w={version:1,drafts:JSON.parse(o.body).drafts};return null;}if(o.method==='PATCH'){const p=JSON.parse(o.body);w={version:p.version,drafts:p.drafts};return [w];}return w?[w]:[];}
  if(path.startsWith('nvo_cms_test_sessions')){if(o.method==='POST'){s=JSON.parse(o.body);return null;}if(o.method==='DELETE'){if(path.includes('token_hash'))s=null;return null;}return s&&path.includes(s.token_hash)?[s]:[];}
  throw Error('Unexpected '+path);};
@@ -51,4 +52,15 @@ test('private imported media is allowlisted, associates original album photos wi
  const photos=[{kind:'photo',key:'test',payload:{path:'images/team/test.webp',alt:'Test',album:'team'}}];
  const d=attachImportedPhotos(seedWorkspace(photos),photos,files);assert.equal(d[0].payload.asset,files[0].id);assert.equal(d[0].payload.cleared,false);
  const {handler,paths}=factory({mediaRows:[r]});assert.equal((await handler(req({id:files[0].id},{},'media'))).status,401);const d0=await (await handler(req(data))).json();const h={'x-nvo-test-session':d0.testToken};assert.equal(d0.media.length,1);assert.equal(d0.media[0].storagePath,undefined);assert.equal((await handler(req({id:'invalid'},h,'media'))).status,404);const res=await handler(req({id:files[0].id},h,'media'));assert.equal(res.status,200);assert.equal(await res.text(),'test-photo');assert.equal(paths.at(-1),'https://example.test/storage/v1/object/authenticated/nvo-cms-import-media/'+prefix+path);
+});
+test('test upload accepts bounded valid static WebP only with isolated session and storage path',async()=>{
+ const sharp=(await import('sharp')).default,bytes=await sharp({create:{width:64,height:32,channels:3,background:'red'}}).webp().toBuffer();
+ const {handler,paths,calls}=factory(),d=await (await handler(req(data))).json();
+ const upload=(body,token,contentType='image/webp')=>new Request(u+'upload',{method:'POST',headers:{origin,'Content-Type':contentType,...(token?{'x-nvo-test-session':token}:{})},body});
+ assert.equal((await handler(upload(bytes))).status,401);
+ assert.equal((await handler(upload(bytes,d.testToken,'image/png'))).status,415);
+ assert.equal((await handler(upload(new Uint8Array([0,1]),d.testToken))).status,400);
+ const r=await handler(upload(bytes,d.testToken));assert.equal(r.status,201);const f=await r.json();assert.equal(f.mime,'image/webp');assert.equal(f.bytes,bytes.length);assert.equal(f.storagePath,undefined);
+ assert.ok(paths.at(-1).startsWith('https://example.test/storage/v1/object/nvo-cms-test-media/test/'+uid+'/'));
+ assert.ok(calls.includes('nvo_cms_test_media'));assert.ok(!calls.some(p=>p.startsWith('nvo_cms_assets')));
 });
