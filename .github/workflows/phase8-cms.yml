@@ -17,4 +17,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node --test cms/tests/*.test.mjs
       - run: npm run check
+      - run: node cms/tests/snapshot-build.mjs
       - run: NVO_PAGES_DEMO=true npm run build

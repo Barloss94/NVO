@@ -24,3 +24,8 @@ Goedgekeurde keuzes: eigen CMS op bestaande NVO Supabase; Astro/React; uitsluite
 
 ## Controle database
 De anonieme en normale authenticated-rollen hebben geen lees- of schrijfrechten op CMS-tabellen. De bucket is niet publiek; de twee workflow-functies kunnen uitsluitend door de server worden aangeroepen. Workflow is transactioneel beproefd met testaccounts, die via rollback niet bewaard zijn. Supabase advisor meldt bij deze bewust service-only tabellen RLS zonder toegangsbeleid (informatief). Een al aanwezige `rls_auto_enable` helper wordt door de advisor als publiek uitvoerbaar gemeld; deze is niet onderdeel van fase 8 en vereist afzonderlijke beoordeling vóór productie.
+
+## Increment 2 – statische contentkoppeling (test)
+- Een strikt gevalideerde lokale release-snapshot kan nieuwsberichten, vacatures en projecten met de bestaande Astro-componenten renderen. Toekomstig nieuws en gesloten vacatures worden niet in de actuele overzichten getoond. Projectlocaties krijgen geen fictieve kaartcoördinaten.
+- Zonder snapshot blijft de bestaande demowebsite intact. Een snapshot wordt expliciet geweigerd in de GitHub Pages-demobuild.
+- Unit- en integratiebuildtests gebruiken uitsluitend fictieve fixtures. Deze koppeling is nog geen productiepublicatie: de serverexport vanuit Supabase, beeldkoppeling, albums, bedrijfsgegevens en vaste webteksten, preview en gecontroleerde releases/rollback moeten nog worden gerealiseerd. De sollicitatieformulieren verzenden nog niets.
