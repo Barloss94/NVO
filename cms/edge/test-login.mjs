@@ -19,7 +19,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const operation=new URL(req.url).pathname.split('/').at(-1);
-  if(req.method!=='POST'||!['login','save','logout','media','upload'].includes(operation))return reply(404,{error:'Niet gevonden.'});
+  if(req.method!=='POST'||!['login','save','logout','media','upload','remove-media'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
@@ -29,6 +29,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     const uploads=await db('nvo_cms_test_media?user_id=eq.'+id+'&select=id,storage_path,bytes,name&order=created_at.desc&limit=100');
     return [...source,...uploads.filter(f=>uuid.test(f.id)&&f.storage_path==='test/'+id+'/'+f.id+'.webp').map(f=>({id:f.id,name:f.name,bytes:f.bytes,mime:'image/webp',bucket:'nvo-cms-test-media',storagePath:f.storage_path,path:'Oefenfoto'}))];};
    const publicMedia=({storagePath,bucket,...f})=>f;
+   const deleteTestObject=async(path)=>fetcher(new URL('/storage/v1/object/nvo-cms-test-media',env.SUPABASE_URL),{method:'DELETE',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]}),signal:AbortSignal.timeout(15000)});
    if(operation==='login'){
     const data=await read(req,4096);
     if(typeof data.email!=='string'||data.email.trim().toLowerCase()!==email||typeof data.password!=='string'||data.password.length<1||data.password.length>256)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
@@ -73,8 +74,17 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     if(!stored.ok)return reply(502,{error:'Foto opslaan mislukt.'});
     const name='Nieuwe oefenfoto '+(uploads.length+1);
     try{await db('nvo_cms_test_media',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,storage_path:storagePath,bytes:bytes.length,name})});}
-    catch(e){await fetcher(url,{method:'DELETE',headers,signal:AbortSignal.timeout(15000)}).catch(()=>{});throw e;}
+    catch(e){await deleteTestObject(storagePath).catch(()=>{});throw e;}
     return reply(201,{id,name,bytes:bytes.length,mime:'image/webp',path:'Oefenfoto'});
+   }
+   if(operation==='remove-media'){
+    const data=await read(req,4096);const f=(await media(session.user_id)).find(x=>x.id===data.id&&x.bucket==='nvo-cms-test-media');
+    if(!f)return reply(404,{error:'Alleen eigen oefenfoto’s kunnen worden verwijderd.'});
+    const w=await workspace(session.user_id);
+    if(!w||w.drafts.some(d=>d.payload.asset===f.id))return reply(409,{error:'Maak de foto eerst los van alle opgeslagen concepten.'});
+    const response=await deleteTestObject(f.storagePath);if(!response.ok)return reply(502,{error:'Verwijderen mislukt.'});
+    await db('nvo_cms_test_media?id=eq.'+f.id+'&user_id=eq.'+session.user_id,{method:'DELETE'});
+    return reply(200,{ok:true});
    }
    if(operation==='media'){
     const data=await read(req,4096);const f=(await media(session.user_id)).find(x=>x.id===data.id);
@@ -88,6 +98,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
    const data=await read(req,524288),w=await workspace(session.user_id);
    if(!w||!Number.isInteger(data.version)||data.version!==w.version)return reply(409,{error:'De testinhoud is inmiddels gewijzigd. Log opnieuw in.'});
    const drafts=validateWorkspace(data.drafts,w.drafts);
+   const assetIds=new Set((await media(session.user_id)).map(f=>f.id));if(drafts.some(d=>d.payload.asset&&!assetIds.has(d.payload.asset)))return reply(400,{error:'Een geselecteerde foto bestaat niet meer.'});
    const [updated]=await db('nvo_cms_test_workspaces?user_id=eq.'+session.user_id+'&version=eq.'+w.version+'&select=version,drafts',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({version:w.version+1,drafts,updated_at:new Date(clock()).toISOString()})});
    if(!updated)return reply(409,{error:'De testinhoud is inmiddels gewijzigd. Log opnieuw in.'});
    return reply(200,updated);
