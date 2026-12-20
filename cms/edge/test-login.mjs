@@ -1,29 +1,34 @@
 import {makeDb,sessionHash} from '../server/access.mjs';
-import {randomBytes} from 'node:crypto';
+import {validateWebp,MAX_WEBP} from './webp.mjs';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {seedWorkspace,validateWorkspace,importedMedia,attachImportedPhotos} from './test-workspace.mjs';
 const origin='https://barloss94.github.io';
 const email='info@nvo.academy';
 const sourceCommit='8ff8017032bb87e7d355a8888376f8714855d0c8';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session','Vary':'Origin'};
 const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-const read=async(req,max)=>{
- if(!req.headers.get('content-type')?.startsWith('application/json'))throw new Error('Invalid request');
+const readBytes=async(req,max)=>{
  const reader=req.body?.getReader();if(!reader)throw new Error('Empty request');
  let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw new Error('Too large');}chunks.push(value);}
- return JSON.parse(await new Blob(chunks).text());
+ return new Uint8Array(await new Blob(chunks).arrayBuffer());
 };
+const read=async(req,max)=>{if(!req.headers.get('content-type')?.startsWith('application/json'))throw Error('Invalid request');return JSON.parse(new TextDecoder().decode(await readBytes(req,max)));};
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
  return async req=>{
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const operation=new URL(req.url).pathname.split('/').at(-1);
-  if(req.method!=='POST'||!['login','save','logout','media'].includes(operation))return reply(404,{error:'Niet gevonden.'});
+  if(req.method!=='POST'||!['login','save','logout','media','upload'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
    const isTestUser=async(id)=>{const members=await db('nvo_cms_members?user_id=eq.'+encodeURIComponent(id)+'&select=user_id');return Array.isArray(members)&&members.length===0;};
    const workspace=async(id)=>(await db('nvo_cms_test_workspaces?user_id=eq.'+id+'&select=version,drafts'))?.[0];
-   const media=async()=>importedMedia(await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=eq.media-reference&select=kind,payload'));
+   const media=async(id)=>{const source=importedMedia(await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=eq.media-reference&select=kind,payload')).map(f=>({...f,bucket:'nvo-cms-import-media'}));
+    const uploads=await db('nvo_cms_test_media?user_id=eq.'+id+'&select=id,storage_path,bytes,name&order=created_at.desc&limit=100');
+    return [...source,...uploads.filter(f=>uuid.test(f.id)&&f.storage_path==='test/'+id+'/'+f.id+'.webp').map(f=>({id:f.id,name:f.name,bytes:f.bytes,mime:'image/webp',bucket:'nvo-cms-test-media',storagePath:f.storage_path,path:'Oefenfoto'}))];};
+   const publicMedia=({storagePath,bucket,...f})=>f;
    if(operation==='login'){
     const data=await read(req,4096);
     if(typeof data.email!=='string'||data.email.trim().toLowerCase()!==email||typeof data.password!=='string'||data.password.length<1||data.password.length>256)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
@@ -34,7 +39,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     const result=await response.json(),user=result.user;
     if(!user?.id||user.email?.toLowerCase()!==email||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(user.id))return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
     if(!await isTestUser(user.id))return reply(403,{error:'Testlogin gesloten.'});
-    const files=await media();
+    const files=await media(user.id);
     let w=await workspace(user.id);
     if(!w){
      const rows=await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=in.(news,vacancy,project,album,photo,company)&select=kind,key,payload,demo&order=kind,key');
@@ -48,17 +53,33 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     const token=randomBytes(32).toString('hex');
     await db('nvo_cms_test_sessions',{method:'POST',body:JSON.stringify({token_hash:sessionHash(token),user_id:user.id,expires_at:new Date(clock()+60*60*1000).toISOString()})});
     // Auth tokens are discarded; this opaque token can access only the isolated test workspace.
-    return reply(200,{ok:true,role:'demo-admin',testToken:token,...w,media:files.map(({storagePath,...f})=>f)});
+    return reply(200,{ok:true,role:'demo-admin',testToken:token,...w,media:files.map(publicMedia)});
    }
    const token=req.headers.get('x-nvo-test-session')||'';
    if(!/^[a-f0-9]{64}$/.test(token))return reply(401,{error:'Log opnieuw in.'});
    const hash=sessionHash(token);
    const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at');
    if(!session||Date.parse(session.expires_at)<=clock()||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   if(operation==='upload'){
+    if(req.headers.get('content-type')!=='image/webp')return reply(415,{error:'Kies een geldige foto.'});
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-test-upload:'+session.user_id,p_limit:20,p_seconds:3600})});
+    if(allowed!==true)return reply(429,{error:'Te veel uploads. Probeer het later opnieuw.'});
+    const uploads=(await media(session.user_id)).filter(f=>f.bucket==='nvo-cms-test-media');
+    if(uploads.length>=25)return reply(409,{error:'Maximaal 25 oefenfoto’s.'});
+    const bytes=await readBytes(req,MAX_WEBP);validateWebp(bytes);
+    const id=randomUUID(),storagePath='test/'+session.user_id+'/'+id+'.webp',url=new URL('/storage/v1/object/nvo-cms-test-media/'+storagePath,env.SUPABASE_URL);
+    const headers={apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY};
+    const stored=await fetcher(url,{method:'POST',headers:{...headers,'Content-Type':'image/webp','x-upsert':'false'},body:bytes,signal:AbortSignal.timeout(15000)});
+    if(!stored.ok)return reply(502,{error:'Foto opslaan mislukt.'});
+    const name='Nieuwe oefenfoto '+(uploads.length+1);
+    try{await db('nvo_cms_test_media',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,storage_path:storagePath,bytes:bytes.length,name})});}
+    catch(e){await fetcher(url,{method:'DELETE',headers,signal:AbortSignal.timeout(15000)}).catch(()=>{});throw e;}
+    return reply(201,{id,name,bytes:bytes.length,mime:'image/webp',path:'Oefenfoto'});
+   }
    if(operation==='media'){
-    const data=await read(req,4096);const f=(await media()).find(x=>x.id===data.id);
+    const data=await read(req,4096);const f=(await media(session.user_id)).find(x=>x.id===data.id);
     if(!f)return reply(404,{error:'Bestand niet gevonden.'});
-    const url=new URL('/storage/v1/object/authenticated/nvo-cms-import-media/'+f.storagePath.split('/').map(encodeURIComponent).join('/'),env.SUPABASE_URL);
+    const url=new URL('/storage/v1/object/authenticated/'+f.bucket+'/'+f.storagePath.split('/').map(encodeURIComponent).join('/'),env.SUPABASE_URL);
     const response=await fetcher(url,{headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(15000)});
     if(!response.ok||!response.body)return reply(404,{error:'Bestand niet beschikbaar.'});
     return new Response(response.body,{headers:{...cors,'Content-Type':f.mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
