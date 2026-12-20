@@ -8,13 +8,23 @@ const file=join(dir,'snapshot.json');
 const news={kind:'news',slug:'cms-test-nieuws',status:'approved',payload:{title:'CMS test nieuws',summary:'Test samenvatting',category:'Bedrijfsnieuws',date:'2020-01-01',body:'Testtekst uit snapshot'}};
 const job={kind:'vacancy',slug:'cms-test-vacature',status:'approved',payload:{title:'CMS test vacature',region:'Testregio',hours:'32',summary:'Test',body:'Test functie',tasks:'Taak 1\nTaak 2',requirements:'Test',expires:'2020-01-02'}};
 const project={kind:'project',slug:'cms-test-project',status:'approved',payload:{title:'CMS test project',summary:'Test',sector:'Bouw & Infra',region:'Testregio',situation:'Test situatie',deployment:'Test inzet',result:'Test resultaat',featured:true,precision:'Niet tonen'}};
+const asset='11111111-1111-4111-8111-111111111111';
+const extensions=[
+ {kind:'album',slug:'test-album',status:'approved',payload:{title:'CMS album test'}},
+ {kind:'photo',slug:'test-photo',status:'approved',payload:{title:'CMS foto',asset,album:'test-album',alt:'Test foto',cleared:true},asset:{id:asset,alt:'CMS test foto',cleared:true}},
+ {kind:'page',slug:'home',status:'approved',payload:{page:'Home',title:'CMS home blok',body:'CMS aanvullende tekst'}},
+ {kind:'company',slug:'bedrijfsgegevens',status:'approved',payload:{name:'CMS test BV',address:'Testadres',kvk:'12345678',phone:'06 12345678',email:'test@example.invalid',availability:'Testbereikbaarheid'}},
+ {kind:'legal',slug:'privacyverklaring',status:'approved',payload:{page:'Privacyverklaring',title:'CMS privacy test',body:'CMS juridische testtekst'}}
+];
 try{
- await writeFile(file,JSON.stringify({version:1,entries:[news,job,project,{...news,slug:'cms-toekomstig',payload:{...news.payload,date:'2099-01-01'}}]}));
+ await writeFile(file,JSON.stringify({version:1,entries:[news,job,project,...extensions,{...news,slug:'cms-toekomstig',payload:{...news.payload,date:'2099-01-01'}}]}));
  const env={...process.env,NVO_PAGES_DEMO:'false',NVO_CONTENT_SNAPSHOT:file};
  const build=spawnSync('npm',['run','build'],{env,stdio:'inherit'});assert.equal(build.status,0);
  const newsPage=await readFile('dist/nieuws/cms-test-nieuws/index.html','utf8');assert.match(newsPage,/Testtekst uit snapshot/);assert.doesNotMatch(newsPage,/Dit is fictieve demonstratie-inhoud/);
  const projectPage=await readFile('dist/projecten/cms-test-project/index.html','utf8');assert.match(projectPage,/Test resultaat/);assert.doesNotMatch(projectPage,/Fictief demonstratieproject/);
- const home=await readFile('dist/index.html','utf8');assert.match(home,/cms-test-project/);assert.doesNotMatch(home,/Demonstratieproject/);
+ const home=await readFile('dist/index.html','utf8');assert.match(home,/cms-test-project/);assert.doesNotMatch(home,/Demonstratieproject/);assert.match(home,/CMS home blok/);assert.match(home,/CMS test BV/);assert.match(home,/tel:\+31612345678/);
+ const about=await readFile('dist/over-nvo/index.html','utf8');assert.match(about,/CMS album test/);assert.match(about,/CMS test foto/);assert.match(about,new RegExp(asset));
+ assert.match(await readFile('dist/privacy/index.html','utf8'),/CMS juridische testtekst/);
  const closed=await readFile('dist/werken-bij/cms-test-vacature/index.html','utf8');assert.match(closed,/Deze vacature is gesloten/);assert.doesNotMatch(closed,/id="application-wizard"/);
  const jobs=await readFile('dist/werken-bij/index.html','utf8');assert.doesNotMatch(jobs,/cms-test-vacature/);
  await assert.rejects(access('dist/nieuws/cms-toekomstig/index.html'));

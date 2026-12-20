@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readlink,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {activate,publicSnapshot} from '../server/release.mjs';
+import {makeDb} from '../server/access.mjs';
+const id='11111111-1111-4111-8111-111111111111';
+const album={kind:'album',slug:'werk',status:'approved',payload:{title:'Werk'}};
+const photo={kind:'photo',slug:'foto',status:'approved',payload:{title:'Foto',asset:id,album:'werk',alt:'Foto',cleared:true},asset:{id,alt:'Werkfoto',cleared:true}};
+test('database accepts empty successful PostgREST response',async()=>{const db=makeDb({url:'https://example.test',key:'test',fetcher:async()=>new Response(null,{status:201})});assert.equal(await db('x',{method:'POST'}),null);});
+test('release rejects uncleared assets and unapproved albums',()=>{for(const entries of [[photo],[album,{...photo,asset:{...photo.asset,cleared:false}}],[album,{...photo,status:'draft'}]])assert.throws(()=>publicSnapshot({version:1,entries}));assert.equal(publicSnapshot({version:1,entries:[album,photo]}).entries.length,2);});
+test('activation only swaps to complete release, invalid targets preserve live pointer',async()=>{const dir=await mkdtemp(join(tmpdir(),'nvo-release-'));try{const target=join(dir,'releases',id);await mkdir(target,{recursive:true});await writeFile(join(target,'index.html'),'test');await activate(dir,id);assert.equal(await readlink(join(dir,'current')),target);await assert.rejects(activate(dir,'../bad'));await assert.rejects(activate(dir,'22222222-2222-4222-8222-222222222222'));assert.equal(await readlink(join(dir,'current')),target);}finally{await rm(dir,{recursive:true,force:true});}});

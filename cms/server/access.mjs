@@ -10,8 +10,8 @@ export function makeDb({url,key,fetcher=fetch}){
  if(!url||!key)throw new Error('CMS server configuration missing');
  const api=new URL(url);if(api.protocol!=='https:')throw new Error('CMS database URL must use HTTPS');
  return async (path,options={})=>{
-  const res=await fetcher(new URL('/rest/v1/'+path,api),{...options,headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json',...options.headers}});
+  const res=await fetcher(new URL('/rest/v1/'+path,api),{signal:AbortSignal.timeout(15000),...options,headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json',...options.headers}});
   if(!res.ok)throw new Error('Database operation failed');
-  return res.status===204?null:res.json();
+  const body=await res.text();return body?JSON.parse(body):null;
  };
 }
