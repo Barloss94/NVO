@@ -1,33 +1,65 @@
-import {makeDb} from '../server/access.mjs';
+import {makeDb,sessionHash} from '../server/access.mjs';
+import {randomBytes} from 'node:crypto';
+import {seedWorkspace,validateWorkspace} from './test-workspace.mjs';
 const origin='https://barloss94.github.io';
 const email='info@nvo.academy';
-const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type','Vary':'Origin'};
+const sourceCommit='8ff8017032bb87e7d355a8888376f8714855d0c8';
+const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session','Vary':'Origin'};
 const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-// This endpoint only unlocks the browser-local mock CMS. It never issues CMS
-// sessions, grants a database role or sends email. A production member is denied.
-export function makeTestLogin({env,fetcher=fetch,database=null}){
+const read=async(req,max)=>{
+ if(!req.headers.get('content-type')?.startsWith('application/json'))throw new Error('Invalid request');
+ const reader=req.body?.getReader();if(!reader)throw new Error('Empty request');
+ let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw new Error('Too large');}chunks.push(value);}
+ return JSON.parse(await new Blob(chunks).text());
+};
+export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
  return async req=>{
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
-  if(req.method!=='POST'||!new URL(req.url).pathname.endsWith('/nvo-cms-test/login'))return reply(404,{error:'Niet gevonden.'});
+  const operation=new URL(req.url).pathname.split('/').at(-1);
+  if(req.method!=='POST'||!['login','save','logout'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
-   if(!req.headers.get('content-type')?.startsWith('application/json'))return reply(400,{error:'Ongeldige aanvraag.'});
-   const stream=req.body?.getReader();if(!stream)throw new Error('Empty request');
-   let size=0;const chunks=[];for(;;){const {done,value}=await stream.read();if(done)break;size+=value.length;if(size>4096){await stream.cancel();throw new Error('Too large');}chunks.push(value);}
-   const data=JSON.parse(await new Blob(chunks).text());
-   if(typeof data.email!=='string'||data.email.trim().toLowerCase()!==email||typeof data.password!=='string'||data.password.length<1||data.password.length>256)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
-   const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-test-login',p_limit:5,p_seconds:900})});
-   if(allowed!==true)return reply(429,{error:'Te veel pogingen. Probeer het later opnieuw.'});
-   const response=await fetcher(new URL('/auth/v1/token?grant_type=password',env.SUPABASE_URL),{method:'POST',headers:{apikey:env.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:data.password}),signal:AbortSignal.timeout(15000)});
-   if(!response.ok)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
-   const result=await response.json(),user=result.user;
-   if(!user?.id||user.email?.toLowerCase()!==email||!/^[a-f0-9-]{36}$/i.test(user.id))return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
-   const members=await db('nvo_cms_members?user_id=eq.'+encodeURIComponent(user.id)+'&select=user_id');
-   if(!Array.isArray(members)||members.length!==0)return reply(403,{error:'Testlogin gesloten.'});
-   // Discard all Auth tokens. No production authorization is created.
-   return reply(200,{ok:true,role:'demo-admin'});
-  }catch{return reply(400,{error:'Inloggen niet gelukt. Probeer het later opnieuw.'});}
+   const isTestUser=async(id)=>{const members=await db('nvo_cms_members?user_id=eq.'+encodeURIComponent(id)+'&select=user_id');return Array.isArray(members)&&members.length===0;};
+   const workspace=async(id)=>(await db('nvo_cms_test_workspaces?user_id=eq.'+id+'&select=version,drafts'))?.[0];
+   if(operation==='login'){
+    const data=await read(req,4096);
+    if(typeof data.email!=='string'||data.email.trim().toLowerCase()!==email||typeof data.password!=='string'||data.password.length<1||data.password.length>256)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-test-login',p_limit:5,p_seconds:900})});
+    if(allowed!==true)return reply(429,{error:'Te veel pogingen. Probeer het later opnieuw.'});
+    const response=await fetcher(new URL('/auth/v1/token?grant_type=password',env.SUPABASE_URL),{method:'POST',headers:{apikey:env.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:data.password}),signal:AbortSignal.timeout(15000)});
+    if(!response.ok)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
+    const result=await response.json(),user=result.user;
+    if(!user?.id||user.email?.toLowerCase()!==email||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(user.id))return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
+    if(!await isTestUser(user.id))return reply(403,{error:'Testlogin gesloten.'});
+    let w=await workspace(user.id);
+    if(!w){
+     const rows=await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=in.(news,vacancy,project,album,photo,company)&select=kind,key,payload,demo&order=kind,key');
+     const drafts=seedWorkspace(rows);
+     if(!drafts.length)throw Error('Missing test seed');
+     await db('nvo_cms_test_workspaces?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates'},body:JSON.stringify({user_id:user.id,drafts})});
+     w=await workspace(user.id);
+    }
+    if(!w)throw Error('Workspace unavailable');
+    await db('nvo_cms_test_sessions?user_id=eq.'+user.id+'&expires_at=lt.'+encodeURIComponent(new Date(clock()).toISOString()),{method:'DELETE'});
+    const token=randomBytes(32).toString('hex');
+    await db('nvo_cms_test_sessions',{method:'POST',body:JSON.stringify({token_hash:sessionHash(token),user_id:user.id,expires_at:new Date(clock()+60*60*1000).toISOString()})});
+    // Auth tokens are discarded; this opaque token can access only the isolated test workspace.
+    return reply(200,{ok:true,role:'demo-admin',testToken:token,...w});
+   }
+   const token=req.headers.get('x-nvo-test-session')||'';
+   if(!/^[a-f0-9]{64}$/.test(token))return reply(401,{error:'Log opnieuw in.'});
+   const hash=sessionHash(token);
+   const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at');
+   if(!session||Date.parse(session.expires_at)<=clock()||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   if(operation==='logout'){await db('nvo_cms_test_sessions?token_hash=eq.'+hash,{method:'DELETE'});return reply(200,{ok:true});}
+   const data=await read(req,524288),w=await workspace(session.user_id);
+   if(!w||!Number.isInteger(data.version)||data.version!==w.version)return reply(409,{error:'De testinhoud is inmiddels gewijzigd. Log opnieuw in.'});
+   const drafts=validateWorkspace(data.drafts,w.drafts);
+   const [updated]=await db('nvo_cms_test_workspaces?user_id=eq.'+session.user_id+'&version=eq.'+w.version+'&select=version,drafts',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({version:w.version+1,drafts,updated_at:new Date(clock()).toISOString()})});
+   if(!updated)return reply(409,{error:'De testinhoud is inmiddels gewijzigd. Log opnieuw in.'});
+   return reply(200,updated);
+  }catch{return reply(400,{error:'De aanvraag is niet uitgevoerd. Probeer het later opnieuw.'});}
  };
 }
