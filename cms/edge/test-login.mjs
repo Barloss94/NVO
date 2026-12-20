@@ -1,6 +1,6 @@
 import {makeDb,sessionHash} from '../server/access.mjs';
 import {randomBytes} from 'node:crypto';
-import {seedWorkspace,validateWorkspace} from './test-workspace.mjs';
+import {seedWorkspace,validateWorkspace,importedMedia,attachImportedPhotos} from './test-workspace.mjs';
 const origin='https://barloss94.github.io';
 const email='info@nvo.academy';
 const sourceCommit='8ff8017032bb87e7d355a8888376f8714855d0c8';
@@ -17,12 +17,13 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const operation=new URL(req.url).pathname.split('/').at(-1);
-  if(req.method!=='POST'||!['login','save','logout'].includes(operation))return reply(404,{error:'Niet gevonden.'});
+  if(req.method!=='POST'||!['login','save','logout','media'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
    const isTestUser=async(id)=>{const members=await db('nvo_cms_members?user_id=eq.'+encodeURIComponent(id)+'&select=user_id');return Array.isArray(members)&&members.length===0;};
    const workspace=async(id)=>(await db('nvo_cms_test_workspaces?user_id=eq.'+id+'&select=version,drafts'))?.[0];
+   const media=async()=>importedMedia(await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=eq.media-reference&select=kind,payload'));
    if(operation==='login'){
     const data=await read(req,4096);
     if(typeof data.email!=='string'||data.email.trim().toLowerCase()!==email||typeof data.password!=='string'||data.password.length<1||data.password.length>256)return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
@@ -33,10 +34,11 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     const result=await response.json(),user=result.user;
     if(!user?.id||user.email?.toLowerCase()!==email||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(user.id))return reply(401,{error:'E-mailadres of wachtwoord onjuist.'});
     if(!await isTestUser(user.id))return reply(403,{error:'Testlogin gesloten.'});
+    const files=await media();
     let w=await workspace(user.id);
     if(!w){
      const rows=await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=in.(news,vacancy,project,album,photo,company)&select=kind,key,payload,demo&order=kind,key');
-     const drafts=seedWorkspace(rows);
+     const drafts=attachImportedPhotos(seedWorkspace(rows),rows.filter(x=>x.kind==='photo'),files);
      if(!drafts.length)throw Error('Missing test seed');
      await db('nvo_cms_test_workspaces?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates'},body:JSON.stringify({user_id:user.id,drafts})});
      w=await workspace(user.id);
@@ -46,13 +48,21 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     const token=randomBytes(32).toString('hex');
     await db('nvo_cms_test_sessions',{method:'POST',body:JSON.stringify({token_hash:sessionHash(token),user_id:user.id,expires_at:new Date(clock()+60*60*1000).toISOString()})});
     // Auth tokens are discarded; this opaque token can access only the isolated test workspace.
-    return reply(200,{ok:true,role:'demo-admin',testToken:token,...w});
+    return reply(200,{ok:true,role:'demo-admin',testToken:token,...w,media:files.map(({storagePath,...f})=>f)});
    }
    const token=req.headers.get('x-nvo-test-session')||'';
    if(!/^[a-f0-9]{64}$/.test(token))return reply(401,{error:'Log opnieuw in.'});
    const hash=sessionHash(token);
    const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at');
    if(!session||Date.parse(session.expires_at)<=clock()||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   if(operation==='media'){
+    const data=await read(req,4096);const f=(await media()).find(x=>x.id===data.id);
+    if(!f)return reply(404,{error:'Bestand niet gevonden.'});
+    const url=new URL('/storage/v1/object/authenticated/nvo-cms-import-media/'+f.storagePath.split('/').map(encodeURIComponent).join('/'),env.SUPABASE_URL);
+    const response=await fetcher(url,{headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(15000)});
+    if(!response.ok||!response.body)return reply(404,{error:'Bestand niet beschikbaar.'});
+    return new Response(response.body,{headers:{...cors,'Content-Type':f.mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+   }
    if(operation==='logout'){await db('nvo_cms_test_sessions?token_hash=eq.'+hash,{method:'DELETE'});return reply(200,{ok:true});}
    const data=await read(req,524288),w=await workspace(session.user_id);
    if(!w||!Number.isInteger(data.version)||data.version!==w.version)return reply(409,{error:'De testinhoud is inmiddels gewijzigd. Log opnieuw in.'});
