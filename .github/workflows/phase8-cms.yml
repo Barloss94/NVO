@@ -1,0 +1,20 @@
+name: Phase 8 - CMS checks
+on:
+  push:
+    branches: [phase-8-cms]
+  pull_request:
+    paths: ['cms/**','src/lib/cms/**','src/components/Cms*.tsx','src/pages/beheer/**','package.json','package-lock.json']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node --test cms/tests/*.test.mjs
+      - run: npm run check
+      - run: NVO_PAGES_DEMO=true npm run build
