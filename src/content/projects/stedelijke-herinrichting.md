@@ -9,16 +9,11 @@ approved: true
 featured: true
 demo: true
 ---
+
 **Demonstratieproject — fictieve referentie.**
 
-## Uitdaging
+- **Situatie:** Tijdelijke rijroutes tijdens straatwerk.
+- **Inzet:** Begeleiding van verkeer langs de werkzone.
+- **Resultaat (beoogd):** Beperking van hinder voor de omgeving.
 
-Tijdelijke rijroutes tijdens straatwerk. In dit voorbeeld vraagt de situatie om afstemming tussen de organisator, weggebruikers en uitvoerende medewerkers.
-
-## Aanpak
-
-De fictieve aanpak omvat een inventarisatie van verkeersstromen, een inzetplan voor verkeersregelaars en een briefing voorafgaand aan de uitvoering. Tijdens de werkzaamheden wordt de inzet afgestemd op veranderende omstandigheden.
-
-## Beoogd resultaat
-
-Een overzichtelijke verkeerssituatie, duidelijke routes en een veilige omgeving voor betrokkenen. Dit is een illustratief scenario, geen gerealiseerd project of gemeten resultaat.
+Dit is een illustratief scenario, geen gerealiseerd project of gemeten resultaat.
