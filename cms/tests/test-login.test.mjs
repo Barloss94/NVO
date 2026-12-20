@@ -8,14 +8,14 @@ const uid='11111111-1111-4111-8111-111111111111';
 const env={SUPABASE_URL:'https://example.test',SUPABASE_ANON_KEY:'test'};
 const data={email:'info@nvo.academy',password:'fake-password'};
 const rows=[{kind:'news',key:'test',demo:true,payload:{title:'Fictief',summary:'Test',date:'2026-12-20',category:'Bedrijfsnieuws',body:'Test',sections:[{title:'Kop',body:'Tekst'}]}},{kind:'project',key:'case',demo:true,payload:{title:'Test',summary:'Test',sector:'bouw-infra',region:'Haarlem',body:'- **Situatie:** A\n- **Inzet:** B\n- **Resultaat (beoogd):** C'}}];
-function factory({member=false,limit=true}={}){
+function factory({member=false,limit=true,mediaRows=[]}={}){
  let w=null,s=null;const paths=[],calls=[];
  const database=async(path,o={})=>{calls.push(path);if(path.startsWith('rpc/'))return limit;if(path.startsWith('nvo_cms_members'))return member?[{user_id:uid}]:[];
- if(path.startsWith('nvo_cms_import_staging'))return rows;
+ if(path.startsWith('nvo_cms_import_staging'))return path.includes('kind=eq.media-reference')?mediaRows:rows;
  if(path.startsWith('nvo_cms_test_workspaces')){if(o.method==='POST'){w={version:1,drafts:JSON.parse(o.body).drafts};return null;}if(o.method==='PATCH'){const p=JSON.parse(o.body);w={version:p.version,drafts:p.drafts};return [w];}return w?[w]:[];}
  if(path.startsWith('nvo_cms_test_sessions')){if(o.method==='POST'){s=JSON.parse(o.body);return null;}if(o.method==='DELETE'){if(path.includes('token_hash'))s=null;return null;}return s&&path.includes(s.token_hash)?[s]:[];}
  throw Error('Unexpected '+path);};
- const handler=makeTestLogin({env,database,fetcher:async(url)=>{paths.push(String(url));return Response.json({user:{id:uid,email:data.email},access_token:'secret',refresh_token:'secret'});}});
+ const handler=makeTestLogin({env,database,fetcher:async(url)=>{paths.push(String(url));if(String(url).includes('/storage/v1/object/'))return new Response('test-photo',{headers:{'Content-Type':'image/jpeg'}});return Response.json({user:{id:uid,email:data.email},access_token:'secret',refresh_token:'secret'});}});
  return {handler,paths,calls};
 }
 test('test login password only, private seed, opaque test token and no Supabase Auth tokens',async()=>{
@@ -41,4 +41,14 @@ test('test login closes when production starts, denies production members and li
 test('import converter never evaluates source templates, rejects unknown fields',()=>{
  assert.equal(seedWorkspace([{kind:'page-source',payload:{source_astro:'do not execute'}}]).length,0);
  assert.throws(()=>validateWorkspace([{id:'a',kind:'news',status:'Concept',payload:{secret:'x'}}]));
+});
+test('private imported media is allowlisted, associates original album photos without publication clearance',async()=>{
+ const {importedMedia,attachImportedPhotos}=await import('../edge/test-workspace.mjs');
+ const path='images/team/test.jpg',prefix='8ff8017032bb87e7d355a8888376f8714855d0c8/';
+ const r={kind:'media-reference',payload:{path,storage_path:prefix+path,storage_bucket:'nvo-cms-import-media',sha256:'a'.repeat(64),mime:'image/jpeg',bytes:123,uploaded:true}};
+ const files=importedMedia([r,{...r,payload:{...r.payload,storage_path:'../sensitive'}},{...r,payload:{...r.payload,storage_bucket:'nvo-cms-private'}}]);
+ assert.equal(files.length,1);
+ const photos=[{kind:'photo',key:'test',payload:{path:'images/team/test.webp',alt:'Test',album:'team'}}];
+ const d=attachImportedPhotos(seedWorkspace(photos),photos,files);assert.equal(d[0].payload.asset,files[0].id);assert.equal(d[0].payload.cleared,false);
+ const {handler,paths}=factory({mediaRows:[r]});assert.equal((await handler(req({id:files[0].id},{},'media'))).status,401);const d0=await (await handler(req(data))).json();const h={'x-nvo-test-session':d0.testToken};assert.equal(d0.media.length,1);assert.equal(d0.media[0].storagePath,undefined);assert.equal((await handler(req({id:'invalid'},h,'media'))).status,404);const res=await handler(req({id:files[0].id},h,'media'));assert.equal(res.status,200);assert.equal(await res.text(),'test-photo');assert.equal(paths.at(-1),'https://example.test/storage/v1/object/authenticated/nvo-cms-import-media/'+prefix+path);
 });
