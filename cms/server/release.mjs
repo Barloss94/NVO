@@ -19,12 +19,12 @@ export async function activate(root,id){
  const temp=join(root,'.current-'+randomUUID());
  await symlink(target,temp);try{await rename(temp,join(root,'current'));}finally{await rm(temp,{force:true});}
 }
-async function runBuild(snapshot,dir){
+export async function runBuild(snapshot,dir){
  // Child does not inherit database, SMTP, session or deployment secrets.
  const env={PATH:process.env.PATH,HOME:process.env.HOME,LANG:'C.UTF-8',NODE_ENV:'production',ASTRO_TELEMETRY_DISABLED:'1',NVO_CONTENT_SNAPSHOT:snapshot,NVO_PAGES_DEMO:'false'};
  await new Promise((ok,fail)=>{const child=spawn('node',['node_modules/astro/bin/astro.mjs','build','--outDir',dir],{cwd:root,env,stdio:'ignore'});const timer=setTimeout(()=>child.kill('SIGKILL'),180000);child.on('error',e=>{clearTimeout(timer);fail(e)});child.on('exit',code=>{clearTimeout(timer);code===0?ok():fail(new Error('Build failed'));});});
 }
-async function digestTree(dir){
+export async function digestTree(dir){
  const h=createHash('sha256');async function walk(path,prefix=''){for(const name of (await readdir(path)).sort()){const child=join(path,name),rel=prefix+name;const info=await stat(child);if(info.isDirectory())await walk(child,rel+'/');else{h.update(rel+'\0');h.update(createHash('sha256').update(await readFile(child)).digest());}}}await walk(dir);return h.digest('hex');
 }
 async function main(){

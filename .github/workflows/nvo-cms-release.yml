@@ -1,0 +1,32 @@
+name: NVO CMS release validation
+on:
+  push:
+    branches: [phase-8-cms]
+    paths: ['cms/edge/**','.github/workflows/nvo-cms-release.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: nvo-cms-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'Barloss94/NVO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phase-8-cms')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Verify runner identity and validate approved release (main only)
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            node cms/edge/runner.mjs
+          else
+            node cms/edge/runner.mjs --probe
+          fi

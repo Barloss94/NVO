@@ -1,11 +1,12 @@
+import {Buffer} from 'node:buffer';
 import {randomBytes,randomInt,createHmac,timingSafeEqual} from 'node:crypto';
 import {generateAuthenticationOptions,verifyAuthenticationResponse,generateRegistrationOptions,verifyRegistrationResponse} from '@simplewebauthn/server';
 import {sessionHash,validSession} from './access.mjs';
 const enc=encodeURIComponent;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const deny=()=>{throw new Error('Verificatie mislukt.');};
-export function authService({db,origin,rpID,otpSecret,supabaseUrl,publishableKey,mail}){
- if(new URL(origin).protocol!=='https:'||new URL(origin).hostname!==rpID||Buffer.byteLength(otpSecret||'')<32)throw new Error('Invalid authentication configuration');
+export function authService({db,origin,rpID,otpSecret,supabaseUrl,publishableKey,mail,emailOtp}){
+ if(new URL(origin).protocol!=='https:'||new URL(origin).hostname!==rpID||(!emailOtp&&Buffer.byteLength(otpSecret||'')<32))throw new Error('Invalid authentication configuration');
  const first=async path=>(await db(path))[0];
  const post=(path,body)=>db(path,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
  const patch=(path,body)=>db(path,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});
@@ -22,10 +23,11 @@ export function authService({db,origin,rpID,otpSecret,supabaseUrl,publishableKey
    const response=await fetch(new URL('/auth/v1/token?grant_type=password',supabaseUrl),{method:'POST',headers:{apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
    if(!response.ok)deny();const a=await response.json();const m=await member(a.user?.id);if(!m||!a.user?.email_confirmed_at||!a.user?.email)deny();
    // Do not return or retain Supabase user tokens. CMS has its own verified session.
+   if(emailOtp){await emailOtp.start(a.user.email);return {id:await challenge('email',a.user.email,m.user_id)};}
    const code=String(randomInt(10000000,100000000));const id=await challenge('email',otpProof(code,m.user_id),m.user_id);
    await mail(a.user.email,code);return {id};
   },
-  async emailVerify(id,code){const c=await consume(id,'email');if(!/^\d{8}$/.test(code||'')||!timingSafeEqual(Buffer.from(otpProof(code,c.user_id)),Buffer.from(c.proof)))deny();return makeSession(c.user_id,'email');},
+  async emailVerify(id,code){const c=await consume(id,'email');if(emailOtp){if(!/^\d{6,8}$/.test(code||'')||(await emailOtp.verify(c.proof,code))!==c.user_id)deny();return makeSession(c.user_id,'email');}if(!/^\d{8}$/.test(code||'')||!timingSafeEqual(Buffer.from(otpProof(code,c.user_id)),Buffer.from(c.proof)))deny();return makeSession(c.user_id,'email');},
   async passkeyStart(){const options=await generateAuthenticationOptions({rpID,userVerification:'required'});return {id:await challenge('login',options.challenge),options};},
   async passkeyVerify(id,response){const c=await consume(id,'login');const key=await first('nvo_cms_passkeys?credential_id=eq.'+enc(response?.id||''));if(!key||!(await member(key.user_id)))deny();
    const result=await verifyAuthenticationResponse({response,expectedChallenge:c.proof,expectedOrigin:origin,expectedRPID:rpID,requireUserVerification:true,credential:{id:key.credential_id,publicKey:Buffer.from(key.public_key,'base64url'),counter:Number(key.counter),transports:key.transports}});
