@@ -1,5 +1,5 @@
 # Fase 8 – eigen NVO CMS, ontwikkelincrement 1
-n**Actuele architectuur: Supabase Edge Functions + GitHub Actions, geen VPS. Zie de laatste sectie.**
+**Actuele architectuur: Supabase Edge Functions + GitHub Actions, geen VPS. Zie de laatste sectie.**
 
 Goedgekeurde keuzes: eigen CMS op bestaande NVO Supabase; Astro/React; uitsluitend GitHub Pages voor websiteproef; definitief nederlandseverkeersondersteuning.nl (beheersubdomein). Geen extra leveranciersaccounts. Passkeys primair, wachtwoord en e-mailcode als fallback. Geen productiegebruik vóór acceptatie.
 
@@ -55,3 +55,9 @@ De oorspronkelijke Node/systemd/nginx-configuratie in `cms/deploy/` is een histo
 - `node cms/edge/deploy-bundle.mjs` (optioneel `--build`) genereert de bestanden voor een Edge Function-deploy. De projectref is niet geheim; nooit service-role-sleutels in GitHub of de Astro-build.
 - Voor livegang: Supabase Auth mailtemplate moet een numerieke OTP tonen (geen magic-link-only), bestaande zakelijke SMTP instellen en controleren, invite-redirect exact naar definitieve beheerorigin, openbare signup uit, bevestigde eerste beheerder veilig inrichten, passkeys/OTP op echte apparaten testen. Configureer `CMS_ORIGIN`, `NVO_CMS_ENABLED=true` en daarna `NVO_CMS_BUILD_ENABLED=true` uitsluitend na acceptatie. GitHub hoeft geen nieuw account of databasegeheim te krijgen. Voor een publiek einddomein moet de normale webhosting of Pages-custom-domain route definitief worden gekozen; die keuze bepaalt de daadwerkelijke deploy/rollbackintegratie. Geen automatische productiepublicatie totdat die bestaat.
 - De resterende CMS-eisen (exacte preview, full text editing, kaartselectie, gepland publiceren en archiveren/verwijderen, veilige MFA-herstelprocedure en volledige gebruiks-/securityacceptatie) zijn niet vervallen door de architectuurwijziging.
+
+
+## Eerste hoofdbeheerder en uitzondering testfase (20 december 2026)
+- Eerste beoogde productie-hoofdbeheerder: `info@nvo.academy`, met volledige CMS-beheerrechten.
+- Tot de overstap naar nederlandseverkeersondersteuning.nl is er geen e-mailverificatie of passkey nodig voor deze testrol. Op de openbare GitHub Pages-oefensite wordt deze rol gesimuleerd; de beheerder kan zonder verificatie oefenconcepten maken en goedkeuren. Dit is geen werkelijk aangemeld Supabase Auth-account; er worden geen echte websitegegevens of rechten ontsloten.
+- Bij ingebruikname op het definitieve domein: maak het echte Auth-account via een veilige uitnodiging, verifieer het e-mailadres, ken de rol `admin` via de server toe en registreer de passkey. Geen tijdelijke bypass in productie en geen hardcoded wachtwoorden.
