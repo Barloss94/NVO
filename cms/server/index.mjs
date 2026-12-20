@@ -4,6 +4,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {optimizeImage} from './media.mjs';
 import nodemailer from 'nodemailer';
 import {makeDb} from './access.mjs';
+import {invitationService} from './invites.mjs';
 import {authService} from './auth.mjs';
 import {sections,kinds,validate,slug} from '../../src/lib/cms/model.ts';
 const env=process.env;
@@ -12,6 +13,8 @@ for(const key of ['CMS_ORIGIN','CMS_RP_ID','CMS_OTP_SECRET','SUPABASE_URL','SUPA
 const db=makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY});
 const transporter=nodemailer.createTransport({host:env.SMTP_HOST,port:Number(env.SMTP_PORT||587),secure:env.SMTP_PORT==='465',requireTLS:env.SMTP_PORT!=='465',auth:{user:env.SMTP_USER,pass:env.SMTP_PASSWORD}});
 const auth=authService({db,origin:env.CMS_ORIGIN,rpID:env.CMS_RP_ID,otpSecret:env.CMS_OTP_SECRET,supabaseUrl:env.SUPABASE_URL,publishableKey:env.SUPABASE_PUBLISHABLE_KEY,mail:(to,code)=>transporter.sendMail({from:env.SMTP_FROM,to,subject:'NVO – verificatiecode',text:`Uw verificatiecode is ${code}. Deze verloopt na vijf minuten en kan eenmaal worden gebruikt. Deel de code niet.`})});
+const authAdmin=async(method,path,body)=>{const r=await fetch(new URL('/auth/v1/admin/users'+path,env.SUPABASE_URL),{method,headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('Account operation failed');return r.json();};
+const invites=invitationService({db,origin:env.CMS_ORIGIN,send:(to,link)=>transporter.sendMail({from:env.SMTP_FROM,to,subject:'NVO – uitnodiging websitebeheer',text:'Je bent uitgenodigd voor het NVO-websitebeheer. Open binnen 48 uur: '+link+' . Deel deze uitnodiging niet.'}),createUser:async(email,password)=>await authAdmin('POST','',{email,password,email_confirm:true}),removeUser:id=>authAdmin('DELETE','/'+id)});
 const sessionCookie='__Host-nvo-cms';
 const token=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);
 function cookie(res,t){res.setHeader('Set-Cookie',`${sessionCookie}=${t}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${t?28800:0}`);}
@@ -19,7 +22,7 @@ function reply(res,status,data){res.writeHead(status,{'Content-Type':'applicatio
 async function read(req){if(!String(req.headers['content-type']).startsWith('application/json'))throw new Error('bad content type');const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>300000)throw new Error('too large');chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks).toString());}
 async function readImage(req){const length=Number(req.headers['content-length']||0);if(length>26214400)throw new Error('Bestand te groot');const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>26214400)throw new Error('Bestand te groot');chunks.push(chunk);}return Buffer.concat(chunks);}
 const limited=async(key,limit,seconds=60)=>!(await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:createHash('sha256').update(key).digest('hex'),p_limit:limit,p_seconds:seconds})}));
-setInterval(()=>{db('nvo_cms_rate_limits?window_start=lt.'+encodeURIComponent(new Date(Date.now()-86400000).toISOString()),{method:'DELETE'}).catch(()=>{});db('nvo_cms_challenges?expires_at=lt.'+encodeURIComponent(new Date().toISOString()),{method:'DELETE'}).catch(()=>{});},60000).unref();
+setInterval(()=>{db('nvo_cms_invites?expires_at=lt.'+encodeURIComponent(new Date().toISOString()),{method:'DELETE'}).catch(()=>{});db('nvo_cms_rate_limits?window_start=lt.'+encodeURIComponent(new Date(Date.now()-86400000).toISOString()),{method:'DELETE'}).catch(()=>{});db('nvo_cms_challenges?expires_at=lt.'+encodeURIComponent(new Date().toISOString()),{method:'DELETE'}).catch(()=>{});},60000).unref();
 const fresh=s=>s.method==='passkey'&&Date.now()-Date.parse(s.created_at)<300000;
 const post=(path,data)=>db(path,{method:'POST',body:JSON.stringify(data)});
 const safePayload=(kind,input)=>{if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('invalid payload');const clean={};for(const f of sections[kind].fields){const v=input[f.key];if(v===undefined)continue;if(f.type==='checkbox'?typeof v!=='boolean':typeof v!=='string')throw new Error('invalid field');if(typeof v==='string'&&v.length>(f.type==='textarea'?25000:500))throw new Error('invalid length');clean[f.key]=v;}return clean;};
@@ -31,6 +34,7 @@ const server=createServer(async(req,res)=>{
  if(req.method!=='GET'&&req.method!=='POST')return reply(res,405,{error:'Niet toegestaan'});
  if(req.method==='POST'&&req.headers.origin!==env.CMS_ORIGIN)return reply(res,403,{error:'Niet toegestaan'});
  if(await limited('global',500)||await limited('ip:'+ip,100))return reply(res,429,{error:'Probeer het later opnieuw.'});
+ if(path==='/api/cms/invite/accept'&&req.method==='POST'){if(await limited('invite:'+ip,10,900))return reply(res,429,{error:'Probeer het later opnieuw.'});const d=await read(req);return reply(res,200,await invites.accept(d.token,d.password));}
  const publicAuth=path.startsWith('/api/cms/auth/')&&['email/start','email/verify','passkey/start','passkey/verify'].includes(path.slice(14));
  if(publicAuth){if(req.method!=='POST'||await limited('auth:'+ip,15))return reply(res,429,{error:'Probeer het later opnieuw.'});const data=await read(req);if(path.endsWith('/email/start')&&await limited('account:'+String(data.email||'').toLowerCase().trim(),5,900))return reply(res,429,{error:'Probeer het later opnieuw.'});let result;
   if(path.endsWith('/email/start'))result=await auth.emailStart(data.email,data.password);
@@ -40,6 +44,9 @@ const server=createServer(async(req,res)=>{
  }
  const s=await auth.session(token(req));if(!s)return reply(res,401,{error:'Log opnieuw in.'});
  if(path==='/api/cms/me'&&req.method==='GET')return reply(res,200,{role:s.member.role,method:s.method,freshPasskey:fresh(s),activationEnabled:env.NVO_CMS_ACTIVATE_ENABLED==='true'});
+ if(path==='/api/cms/members'&&req.method==='GET'){if(s.member.role!=='admin')return reply(res,403,{error:'Niet toegestaan'});return reply(res,200,await db('nvo_cms_members?select=user_id,display_email,role,active&order=created_at.desc&limit=100'));}
+ if(path==='/api/cms/invite'&&req.method==='POST'){if(s.member.role!=='admin'||!fresh(s))return reply(res,403,{error:'Log opnieuw in met een passkey.'});const d=await read(req);return reply(res,200,await invites.invite(s,d.email,d.role));}
+ if(path==='/api/cms/member/disable'&&req.method==='POST'){if(s.member.role!=='admin'||!fresh(s))return reply(res,403,{error:'Log opnieuw in met een passkey.'});const d=await read(req);if(!/^[a-f0-9-]{36}$/i.test(d.id||''))return reply(res,400,{error:'Ongeldig account.'});await post('rpc/nvo_cms_disable_member',{p_actor:s.user_id,p_session:s.token_hash,p_target:d.id});return reply(res,200,{ok:true});}
  if(path==='/api/cms/logout'&&req.method==='POST'){await auth.logout(token(req));cookie(res,'');return reply(res,200,{ok:true});}
  if(path==='/api/cms/passkey/register/start'&&req.method==='POST')return reply(res,200,await auth.registrationStart(s));
  if(path==='/api/cms/passkey/register/verify'&&req.method==='POST'){const d=await read(req);return reply(res,200,await auth.registrationVerify(s,d.id,d.response));}
