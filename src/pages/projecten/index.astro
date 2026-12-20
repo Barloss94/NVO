@@ -1,4 +1,5 @@
 ---
+import {websiteCopy} from "../../lib/cms/public-content";
 import {projectImage} from '../../data/media';
 import Site from '../../layouts/Site.astro';
 import Section from '../../components/Section.astro';
@@ -9,4 +10,4 @@ const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 const demoProjects=(await getCollection('projects',({data})=>data.approved)).map(({id,data})=>({id,...data,image:data.image??(data.demo?projectImage(data.sector):undefined),imageAlt:data.imageAlt??'Illustratief NVO-beeldmateriaal'}));
 const projects=cmsProjects===null?demoProjects:cmsProjects.map(({id,data})=>({id,...data}));
 ---
-<Site title="Projecten"><Section dark><p class="nvo-label text-nvo-teal">Portfolio</p><h1 class="my-6">Mobiliteit in de praktijk.</h1><p class="text-xl max-w-2xl">Ontdek projecten op het gebied van bouw, infrastructuur en evenementen.</p></Section><Section><Portfolio client:load projects={projects} base={base}/></Section></Site>
+<Site title={websiteCopy("projecten-meta-title")}><Section dark><p class="nvo-label text-nvo-teal">{websiteCopy("projecten-001")}</p><h1 class="my-6">{websiteCopy("projecten-002")}</h1><p class="text-xl max-w-2xl">{websiteCopy("projecten-003")}</p></Section><Section><Portfolio client:load projects={projects} base={base}/></Section></Site>

@@ -94,7 +94,7 @@ export function makeHandler({env,fetcher=fetch,database=null,authOverride=null})
  }
  if(path==='/api/cms/save'&&req.method==='POST'){
   const d=await read(req);if(!kinds.includes(d.kind)||!Number.isInteger(d.expected)||d.expected<0)return reply(400,{error:'Ongeldige invoer'});
-  if(['company','legal'].includes(d.kind)&&(s.member.role!=='admin'||!fresh(s)))return reply(403,{error:'Bevestig opnieuw met een passkey.'});const payload=safePayload(d.kind,d.payload);const key=d.slug||(d.kind==='company'?'bedrijfsgegevens':['page','legal'].includes(d.kind)?slug(String(payload.page||'')):null)||slug(String(payload.title||payload.name||payload.page||''));if(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(key)||key.length>100)return reply(400,{error:'Vul een geldige titel in.'});
+  if(['company','legal'].includes(d.kind)&&(s.member.role!=='admin'||!fresh(s)))return reply(403,{error:'Bevestig opnieuw met een passkey.'});const payload=safePayload(d.kind,d.payload);const key=d.slug||(d.kind==='page'&&payload.block?String(payload.block):null)||(d.kind==='company'?'bedrijfsgegevens':['page','legal'].includes(d.kind)?slug(String(payload.page||'')):null)||slug(String(payload.title||payload.name||payload.page||''));if(d.kind==='page'&&payload.block&&(key!==payload.block||validate('page',{...payload,title:payload.title||'Tekst',body:payload.body||'Tekst'}).some(e=>e.includes('tekstonderdeel'))))return reply(400,{error:'Onbekend tekstonderdeel.'});if(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(key)||key.length>100)return reply(400,{error:'Vul een geldige titel in.'});
   const result=await post('rpc/nvo_cms_save',{p_actor:s.user_id,p_kind:d.kind,p_slug:key,p_payload:payload,p_expected:d.expected});return reply(200,result);
  }
  if(path==='/api/cms/review'&&req.method==='POST'){

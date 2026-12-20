@@ -1,3 +1,5 @@
+import {copyRegistry} from '../../src/lib/cms/copy-registry.ts';
+import {legalDocuments} from '../../src/lib/cms/legal-registry.ts';
 import {sections} from '../../src/lib/cms/model.ts';
 const text=v=>typeof v==='string'?v:'';
 const lines=v=>Array.isArray(v)?v.filter(x=>typeof x==='string').join('\n'):text(v);
@@ -15,8 +17,13 @@ export function seedWorkspace(rows){
   return [{id:r.kind+':'+r.key,kind:r.kind,payload:Object.fromEntries(Object.entries(payload).map(([k,v])=>[k,typeof v==='boolean'?v:text(v)])),status:'Concept',demo:r.demo===true,source:true}];
  });
 }
+export function copyWorkspace(){
+ const pages=Object.entries(copyRegistry).map(([block,copy])=>({id:'page:'+block,kind:'page',payload:{page:copy.page,block,title:copy.label,body:copy.text},status:'Concept',demo:false,source:true}));
+ const legal=legalDocuments.map(doc=>({id:'legal:'+doc.page.toLowerCase().replaceAll(' ','-'),kind:'legal',payload:doc,status:'Concept',demo:false,source:true}));
+ return [...pages,...legal];
+}
 export function validateWorkspace(drafts,prior=[]){
- if(!Array.isArray(drafts)||drafts.length>250||JSON.stringify(drafts).length>350000)throw new Error('Te veel testinhoud.');
+ if(!Array.isArray(drafts)||drafts.length>600||JSON.stringify(drafts).length>350000)throw new Error('Te veel testinhoud.');
  const ids=new Set();
  return drafts.map(d=>{
   if(!d||typeof d.id!=='string'||!/^[-a-z0-9:]{1,140}$/i.test(d.id)||ids.has(d.id)||!Object.hasOwn(sections,d.kind)||!['Concept','Ter beoordeling','Goedgekeurd'].includes(d.status)||!d.payload||typeof d.payload!=='object'||Array.isArray(d.payload))throw new Error('Ongeldig concept.');
@@ -24,6 +31,7 @@ export function validateWorkspace(drafts,prior=[]){
   const payload={};for(const [k,v] of Object.entries(d.payload)){const f=fields.get(k);if(!f||(f.type==='checkbox'?typeof v!=='boolean':typeof v!=='string'||v.length>(f.type==='textarea'?25000:500)))throw new Error('Ongeldig veld.');payload[k]=v;}
   const old=prior.find(p=>p.id===d.id);
   if(old&&old.kind!==d.kind)throw new Error('Type wijzigen niet toegestaan.');
+  if(d.kind==='page'&&(!payload.block||!Object.hasOwn(copyRegistry,payload.block)||copyRegistry[payload.block].page!==payload.page||d.id!=='page:'+payload.block||old&&old.payload.block!==payload.block))throw new Error('Onbekend tekstonderdeel.');
   // A demonstration label and imported provenance cannot be edited away.
   return {id:d.id,kind:d.kind,payload,status:d.status,demo:old?.demo===true||d.demo===true,source:old?.source===true};
  });

@@ -1,7 +1,7 @@
 import {makeDb,sessionHash} from '../server/access.mjs';
 import {validateWebp,MAX_WEBP} from './webp.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {seedWorkspace,validateWorkspace,importedMedia,attachImportedPhotos} from './test-workspace.mjs';
+import {seedWorkspace,validateWorkspace,importedMedia,attachImportedPhotos,copyWorkspace} from './test-workspace.mjs';
 const origin='https://barloss94.github.io';
 const email='info@nvo.academy';
 const sourceCommit='8ff8017032bb87e7d355a8888376f8714855d0c8';
@@ -44,7 +44,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     let w=await workspace(user.id);
     if(!w){
      const rows=await db('nvo_cms_import_staging?source_commit=eq.'+sourceCommit+'&kind=in.(news,vacancy,project,album,photo,company)&select=kind,key,payload,demo&order=kind,key');
-     const drafts=attachImportedPhotos(seedWorkspace(rows),rows.filter(x=>x.kind==='photo'),files);
+     const drafts=[...attachImportedPhotos(seedWorkspace(rows),rows.filter(x=>x.kind==='photo'),files),...copyWorkspace()];
      if(!drafts.length)throw Error('Missing test seed');
      await db('nvo_cms_test_workspaces?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates'},body:JSON.stringify({user_id:user.id,drafts})});
      w=await workspace(user.id);

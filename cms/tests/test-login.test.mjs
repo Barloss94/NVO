@@ -20,7 +20,7 @@ function factory({member=false,limit=true,mediaRows=[]}={}){
  return {handler,paths,calls};
 }
 test('test login password only, private seed, opaque test token and no Supabase Auth tokens',async()=>{
- const {handler,paths,calls}=factory(),r=await handler(req(data));assert.equal(r.status,200);const d=await r.json();assert.equal(d.ok,true);assert.match(d.testToken,/^[0-9a-f]{64}$/);assert.equal(d.drafts.length,2);assert.equal(d.drafts[0].demo,true);assert.equal(d.drafts[1].payload.result,'C');assert.ok(!JSON.stringify(d).includes('secret'));assert.deepEqual(paths,['https://example.test/auth/v1/token?grant_type=password']);
+ const {handler,paths,calls}=factory(),r=await handler(req(data));assert.equal(r.status,200);const d=await r.json();assert.equal(d.ok,true);assert.match(d.testToken,/^[0-9a-f]{64}$/);assert.ok(d.drafts.length>2);assert.equal(d.drafts.filter(x=>x.kind==='legal').length,2);assert.equal(d.drafts[0].demo,true);assert.equal(d.drafts[1].payload.result,'C');assert.ok(!JSON.stringify(d).includes('secret'));assert.deepEqual(paths,['https://example.test/auth/v1/token?grant_type=password']);
  assert.equal((await handler(req({email:'someone@example.invalid',password:'fake-password'}))).status,401);
  assert.equal((await handler(req(data,{origin:'https://other.invalid'}))).status,403);
  assert.ok(calls.every(p=>!p.includes('nvo_cms_entries')&&!p.includes('nvo_cms_releases')));

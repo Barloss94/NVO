@@ -1,13 +1,14 @@
 ---
+import {websiteCopy,company,phoneHref} from "../../lib/cms/public-content";
 import Site from '../../layouts/Site.astro';
 import ContactForms from '../../components/ContactForms.astro';
 import ApplicationWizard from '../../components/ApplicationWizard.astro';
 import { ArrowLeft } from 'lucide-react';
 export function getStaticPaths(){
  return [
-  {params:{type:'algemeen'},props:{type:'algemeen' as const,title:'Algemene vraag',summary:'Stel een vraag over NVO of onze dienstverlening.'}},
-  {params:{type:'project'},props:{type:'project' as const,title:'Project / offerte',summary:'Vertel ons over uw project en de gewenste verkeersbegeleiding.'}},
-  {params:{type:'sollicitatie'},props:{type:'sollicitatie' as const,title:'Sollicitatie',summary:'Reageer op een vacature of doe een open sollicitatie.'}}
+  {params:{type:'algemeen'},props:{type:'algemeen' as const,title:websiteCopy("contactformulier-algemeen-titel"),summary:websiteCopy("contactformulier-algemeen-tekst")}},
+  {params:{type:'project'},props:{type:'project' as const,title:websiteCopy("contactformulier-project-titel"),summary:websiteCopy("contactformulier-project-tekst")}},
+  {params:{type:'sollicitatie'},props:{type:'sollicitatie' as const,title:websiteCopy("contactformulier-sollicitatie-titel"),summary:websiteCopy("contactformulier-sollicitatie-tekst")}}
  ];
 }
 const {type,title,summary}=Astro.props;
@@ -16,14 +17,14 @@ const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 <Site title={title} description={summary+' Demonstratieformulier van NVO.'} demo={true}>
  <section class="nvo-dark form-intro">
   <div class="nvo-container">
-   <a class="nvo-button nvo-button--text !px-0 mb-4" href={base+'/contact/'}><ArrowLeft size={20} aria-hidden="true"/> Alle contactmogelijkheden</a>
+   <a class="nvo-button nvo-button--text !px-0 mb-4" href={base+'/contact/'}><ArrowLeft size={20} aria-hidden="true"/> {websiteCopy("contactformulier-001")}</a>
    <h1>{title}</h1>
    <p class="mt-4 text-xl text-nvo-steel max-w-2xl">{summary}</p>
   </div>
  </section>
  <section class="nvo-container form-body">
   <div class="max-w-3xl mx-auto">
-   {type!=='sollicitatie'&&<div class="rounded-xl border border-nvo-teal p-5 mb-6"><h2 class="text-2xl">Spoed- of ad-hoc inzet nodig?</h2><p class="mt-3">Uitloop van werkzaamheden, een onverwachte afsluiting of direct extra verkeersregelaars nodig? Vul het formulier niet in, maar bel ons rechtstreeks zodat we direct de beschikbaarheid kunnen checken.</p><a class="nvo-button nvo-button--primary mt-4" href="tel:+31623877795">Bel direct: 06 23877795</a><p class="mt-3 text-sm">Maandag t/m vrijdag: 08:00–17:00 uur. Tijdens drukte kunnen wij uw oproep niet altijd direct beantwoorden. Buiten deze tijden kunt u ook bellen, maar is bereikbaarheid niet gegarandeerd.</p><p class="mt-3 text-sm">Houd bij de hand: locatie, starttijd/duur, aantal regelaars en eventuele eisen (zoals VCA of BRL 9101).</p></div>}{type==='sollicitatie'?<ApplicationWizard/>:<ContactForms type={type}/>}
+   {type!=='sollicitatie'&&<div class="rounded-xl border border-nvo-teal p-5 mb-6"><h2 class="text-2xl">{websiteCopy("contactformulier-002")}</h2><p class="mt-3">{websiteCopy("contactformulier-003")}</p><a class="nvo-button nvo-button--primary mt-4" href={phoneHref}>Bel direct: {company.phone}</a><p class="mt-3 text-sm">{company.availability}</p><p class="mt-3 text-sm">{websiteCopy("contactformulier-004")}</p></div>}{type==='sollicitatie'?<ApplicationWizard/>:<ContactForms type={type}/>}
   </div>
  </section>
 </Site>

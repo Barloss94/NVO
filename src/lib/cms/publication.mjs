@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {copyRegistry} from './copy-registry.ts';
 import {sections,validate} from './model.ts';
 const supported=new Set(Object.keys(sections));
 const dateString=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -13,7 +14,7 @@ export function parseSnapshot(input){
   const fields=new Map(sections[entry.kind].fields.map(f=>[f.key,f]));const p={};
   for(const [k,v] of Object.entries(entry.payload)){const f=fields.get(k);if(!f||(f.type==='checkbox'?typeof v!=='boolean':typeof v!=='string'))throw new Error('Invalid CMS field');if(f.type==='date'&&v!==''&&!dateString(v))throw new Error('Invalid CMS date');p[k]=v;}
   if(validate(entry.kind,p).length)throw new Error('Incomplete CMS entry');
-  if(['page','company','legal'].includes(entry.kind)){const key=entry.kind+':'+(p.page||'company');if(singleton.has(key))throw new Error('Duplicate CMS page');singleton.add(key);}
+  if(['page','company','legal'].includes(entry.kind)){const key=entry.kind+':'+(p.block||p.page||'company');if(entry.kind==='page'&&p.block&&entry.slug!==p.block)throw new Error('Invalid page block slug');if(singleton.has(key))throw new Error('Duplicate CMS page');singleton.add(key);}
   const asset=p.asset?entry.asset:null;
   if(p.asset&&(!asset||asset.id!==p.asset||typeof asset.alt!=='string'||!asset.alt.trim()||asset.alt.length>500||asset.cleared!==true))throw new Error('Uncleared CMS image');
   return Object.freeze({kind:entry.kind,slug:entry.slug,payload:Object.freeze(p),asset:asset?Object.freeze({id:asset.id,alt:asset.alt}):null});
@@ -37,5 +38,7 @@ export function snapshotJobs(entries,today=amsterdamDate()){
 export function snapshotProjects(entries){
  return entries.filter(e=>e.kind==='project').map(e=>{const p=e.payload;const year=/^\d{4}$/.test(p.year||'')?Number(p.year):undefined;return {id:e.slug,data:{title:p.title,summary:p.summary,sector:p.sector==='Bouw & Infra'?'bouw-infra':'mobiliteit-evenementen',region:p.region,year,services:(p.services||'').split(/[,\r\n]+/).map(x=>x.trim()).filter(Boolean),featured:p.featured===true,demo:false,showOnMap:false,image:e.asset?'cms-media/'+e.asset.id+'/1920.webp':undefined,imageAlt:e.asset?.alt},situation:p.situation,deployment:p.deployment,result:p.result};});
 }
+
+export function resolvePageCopy(entries,key){if(!Object.hasOwn(copyRegistry,key))throw new Error('Unknown website copy');return entries?.find(e=>e.kind==='page'&&e.payload.block===key)?.payload.body??copyRegistry[key].text;}
 
 export const imageFor=e=>e.asset?{src:'/cms-media/'+e.asset.id+'/1920.webp',alt:e.asset.alt}:undefined;
