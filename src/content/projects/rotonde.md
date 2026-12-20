@@ -9,16 +9,11 @@ approved: true
 featured: false
 demo: true
 ---
+
 **Demonstratieproject — fictieve referentie.**
 
-## Uitdaging
+- **Situatie:** Verkeer langs werkzaamheden aan een rotonde.
+- **Inzet:** Verkeersregelaars bij tijdelijke passages.
+- **Resultaat (beoogd):** Veilige passage langs de werkplek.
 
-Veilige passage langs werkzaamheden. In dit voorbeeld vraagt de situatie om afstemming tussen de organisator, weggebruikers en uitvoerende medewerkers.
-
-## Aanpak
-
-De fictieve aanpak omvat een inventarisatie van verkeersstromen, een inzetplan voor verkeersregelaars en een briefing voorafgaand aan de uitvoering. Tijdens de werkzaamheden wordt de inzet afgestemd op veranderende omstandigheden.
-
-## Beoogd resultaat
-
-Een overzichtelijke verkeerssituatie, duidelijke routes en een veilige omgeving voor betrokkenen. Dit is een illustratief scenario, geen gerealiseerd project of gemeten resultaat.
+Dit is een illustratief scenario, geen gerealiseerd project of gemeten resultaat.
