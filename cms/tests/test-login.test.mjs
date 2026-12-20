@@ -9,10 +9,10 @@ const env={SUPABASE_URL:'https://example.test',SUPABASE_ANON_KEY:'test'};
 const data={email:'info@nvo.academy',password:'fake-password'};
 const rows=[{kind:'news',key:'test',demo:true,payload:{title:'Fictief',summary:'Test',date:'2026-12-20',category:'Bedrijfsnieuws',body:'Test',sections:[{title:'Kop',body:'Tekst'}]}},{kind:'project',key:'case',demo:true,payload:{title:'Test',summary:'Test',sector:'bouw-infra',region:'Haarlem',body:'- **Situatie:** A\n- **Inzet:** B\n- **Resultaat (beoogd):** C'}}];
 function factory({member=false,limit=true,mediaRows=[]}={}){
- let w=null,s=null;const paths=[],calls=[];
+ let w=null,s=null,uploads=[];const paths=[],calls=[];
  const database=async(path,o={})=>{calls.push(path);if(path.startsWith('rpc/'))return limit;if(path.startsWith('nvo_cms_members'))return member?[{user_id:uid}]:[];
  if(path.startsWith('nvo_cms_import_staging'))return path.includes('kind=eq.media-reference')?mediaRows:rows;
- if(path.startsWith('nvo_cms_test_media'))return [];
+ if(path.startsWith('nvo_cms_test_media')){if(o.method==='POST'){uploads.push(JSON.parse(o.body));return null;}if(o.method==='DELETE'){uploads=uploads.filter(f=>!path.includes('id=eq.'+f.id));return null;}return uploads;}
  if(path.startsWith('nvo_cms_test_workspaces')){if(o.method==='POST'){w={version:1,drafts:JSON.parse(o.body).drafts};return null;}if(o.method==='PATCH'){const p=JSON.parse(o.body);w={version:p.version,drafts:p.drafts};return [w];}return w?[w]:[];}
  if(path.startsWith('nvo_cms_test_sessions')){if(o.method==='POST'){s=JSON.parse(o.body);return null;}if(o.method==='DELETE'){if(path.includes('token_hash'))s=null;return null;}return s&&path.includes(s.token_hash)?[s]:[];}
  throw Error('Unexpected '+path);};
@@ -62,5 +62,5 @@ test('test upload accepts bounded valid static WebP only with isolated session a
  assert.equal((await handler(upload(new Uint8Array([0,1]),d.testToken))).status,400);
  const r=await handler(upload(bytes,d.testToken));assert.equal(r.status,201);const f=await r.json();assert.equal(f.mime,'image/webp');assert.equal(f.bytes,bytes.length);assert.equal(f.storagePath,undefined);
  assert.ok(paths.at(-1).startsWith('https://example.test/storage/v1/object/nvo-cms-test-media/test/'+uid+'/'));
- assert.ok(calls.includes('nvo_cms_test_media'));assert.ok(!calls.some(p=>p.startsWith('nvo_cms_assets')));
+ assert.ok(calls.includes('nvo_cms_test_media'));assert.ok(!calls.some(p=>p.startsWith('nvo_cms_assets')));const h={'x-nvo-test-session':d.testToken};assert.equal((await handler(req({id:'invalid'},h,'remove-media'))).status,404);assert.equal((await handler(req({id:f.id},h,'remove-media'))).status,200);assert.equal((await handler(req({id:f.id},h,'media'))).status,404);
 });
