@@ -11,8 +11,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nvo-phase7-pages
-  cancel-in-progress: false
+  group: nvo-phase7-pages-${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'deploy' || 'verify' }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
 jobs:
   verify:
     runs-on: ubuntu-latest
