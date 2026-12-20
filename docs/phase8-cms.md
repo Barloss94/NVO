@@ -17,7 +17,7 @@ Goedgekeurde keuzes: eigen CMS op bestaande NVO Supabase; Astro/React; uitsluite
 
 ## Volgende increments / nog niet afgerond
 - Beheer van accounts, individuele bevoegdheden en gecontroleerde MFA-herstelprocedure; persistente throttling, audit van alle authenticatiehandelingen, hernieuwde passkey-verificatie en integrale beveiligingsacceptatie.
-- Medialibrary UI, albums en relaties, batch upload, beeldvrijgave, afgeschermde preview en lokale gevalideerde exports; HEIC-test op doelhost.
+- Mediabibliotheek verder uitwerken (selectie en koppeling met albums/berichten), geverifieerde batch-upload en beeldvrijgave, afgeschermde preview en lokale gevalideerde exports; HEIC-test op doelhost.
 - Projectkaartselectie, vaste pagina-inhoudsblokken (incl. bedrijfsgegevens), SEO, sluitingsdatum, echte Astro-previews met dezelfde componenten.
 - Gecontroleerde immutable release-snapshot, statische Astro-contentkoppeling met lokale afbeeldingen, job queue/geplande publicatie en rollback; nooit concepten in een openbare branch, logs of artifact.
 - Volledige browser-, toegankelijkheids-, performance-, security- en hersteltests en praktische gebruikstest. Geen echte inhoud of demodata in productie zonder toestemming.

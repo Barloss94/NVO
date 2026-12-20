@@ -48,6 +48,7 @@ const server=createServer(async(req,res)=>{
   const largest=variants.at(-1);await post('nvo_cms_assets',{id,storage_path:uploaded.at(-1),mime_type:'image/webp',bytes:largest.data.length,created_by:s.user_id});return reply(res,200,{id});
   }catch(e){if(uploaded.length)await fetch(new URL('/storage/v1/object/nvo-cms-private',env.SUPABASE_URL),{method:'DELETE',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({prefixes:uploaded})}).catch(()=>{});throw e;}
  }
+ if(path==='/api/cms/media/describe'&&req.method==='POST'){const d=await read(req);if(!/^[a-f0-9-]{36}$/i.test(d.id||'')||typeof d.alt!=='string'||!d.alt.trim()||d.alt.length>500||typeof d.cleared!=='boolean')return reply(res,400,{error:'Vul de beschrijving in.'});const rows=await db('nvo_cms_assets?id=eq.'+encodeURIComponent(d.id),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({alt_text:d.alt.trim(),publication_cleared:d.cleared})});if(rows.length!==1)return reply(res,404,{error:'Foto niet gevonden'});await post('nvo_cms_audit',{actor:s.user_id,action:'media_describe',target:d.id});return reply(res,200,{ok:true});}
  if(path==='/api/cms/media'&&req.method==='GET')return reply(res,200,await db('nvo_cms_assets?select=id,alt_text,publication_cleared,created_at&order=created_at.desc&limit=100'));
  if(path==='/api/cms/entries'&&req.method==='GET'){
   const allowed=s.member.role==='admin'?kinds:kinds.filter(k=>!['company','legal'].includes(k));
