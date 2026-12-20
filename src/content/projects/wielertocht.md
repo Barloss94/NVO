@@ -9,16 +9,11 @@ approved: true
 featured: false
 demo: true
 ---
+
 **Demonstratieproject — fictieve referentie.**
 
-## Uitdaging
+- **Situatie:** Kruisingen langs een wielerparcours.
+- **Inzet:** Parcours- en kruispuntbegeleiding.
+- **Resultaat (beoogd):** Veilige passage langs het parcours.
 
-Begeleiding van kruisingen langs het parcours. In dit voorbeeld vraagt de situatie om afstemming tussen de organisator, weggebruikers en uitvoerende medewerkers.
-
-## Aanpak
-
-De fictieve aanpak omvat een inventarisatie van verkeersstromen, een inzetplan voor parcoursafzetting en een briefing voorafgaand aan de uitvoering. Tijdens de werkzaamheden wordt de inzet afgestemd op veranderende omstandigheden.
-
-## Beoogd resultaat
-
-Een overzichtelijke verkeerssituatie, duidelijke routes en een veilige omgeving voor betrokkenen. Dit is een illustratief scenario, geen gerealiseerd project of gemeten resultaat.
+Dit is een illustratief scenario, geen gerealiseerd project of gemeten resultaat.
