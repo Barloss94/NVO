@@ -28,3 +28,20 @@ export function validateWorkspace(drafts,prior=[]){
   return {id:d.id,kind:d.kind,payload,status:d.status,demo:old?.demo===true||d.demo===true,source:old?.source===true};
  });
 }
+const sourcePrefix='8ff8017032bb87e7d355a8888376f8714855d0c8/';
+export function importedMedia(rows){
+ return rows.flatMap(r=>{
+  const p=r.payload||{},path=text(p.path),sha=text(p.sha256);
+  if(r.kind!=='media-reference'||p.uploaded!==true||p.storage_bucket!=='nvo-cms-import-media'||!/^([a-z0-9-]+\/)+[a-z0-9-]+\.(jpg|png|mp4)$/i.test(path)||!path.startsWith('images/')&&!path.startsWith('videos/')||p.storage_path!==sourcePrefix+path||!['image/jpeg','image/png','video/mp4'].includes(p.mime)||!Number.isInteger(p.bytes)||p.bytes<1||p.bytes>26214400||!/^[a-f0-9]{64}$/.test(sha))return [];
+  const h=sha.slice(0,32),id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+  return [{id,path,name:path.split('/').at(-1).replace(/\.[^.]+$/,'').replaceAll('-',' '),mime:p.mime,bytes:p.bytes,storagePath:p.storage_path}];
+ });
+}
+export function attachImportedPhotos(drafts,sourcePhotos,media){
+ return drafts.map(d=>{
+  if(d.kind!=='photo'||!d.source||d.payload.asset)return d;
+  const source=sourcePhotos.find(x=>'photo:'+x.key===d.id)?.payload?.path;
+  const m=media.find(x=>x.mime.startsWith('image/')&&typeof source==='string'&&x.path.replace(/\.[^.]+$/,'')===source.replace(/\.[^.]+$/,''));
+  return m?{...d,payload:{...d.payload,asset:m.id}}:d;
+ });
+}
