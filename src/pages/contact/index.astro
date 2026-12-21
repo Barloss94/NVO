@@ -24,12 +24,12 @@ const options=[
    </nav>
   </div>
  </section>
- <Section>
+ <Fragment slot="gegevens"><Section cmsSection="gegevens">
   <div class="nvo-editorial">
    <div><h2>{websiteCopy("contact-006")}</h2><address class="mt-6 not-italic"><p class="font-bold">Nederlandse Verkeersondersteuning</p><p>{company.address}</p><div class="mt-5 flex flex-wrap gap-3"><a class="nvo-button nvo-button--primary" href={phoneHref}>Bel {company.phone}</a><a class="nvo-button nvo-button--outline" href={'mailto:'+company.email}>{websiteCopy("contact-007")}</a></div><p class="mt-2 text-sm text-nvo-navy">{company.email}</p></address></div>
    <div class="nvo-editorial-media"><img src={base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht.webp'} srcset={base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht-480.webp 480w, '+base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht-768.webp 768w, '+base+'/images/bedrijf/nvo-bedrijfspand-vooraanzicht.webp 1440w'} sizes="(max-width: 1023px) calc(100vw - 32px), 56vw" alt="Voorzijde van het NVO-bedrijfspand" width="1440" height="810" loading="lazy" decoding="async"/></div>
   </div>
- </Section>
+ </Section></Fragment>
 </Site>
 <script>
  // Keep earlier shared URLs working after separating the three forms.
@@ -55,3 +55,4 @@ const options=[
 @media(min-width:1024px){.contact-option{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:1rem}.contact-icon{grid-column:1/-1}.contact-arrow{align-self:end}}
 @media(max-width:359px){.contact-option{gap:.65rem;grid-template-columns:auto minmax(0,1fr)}.contact-icon{width:36px;height:36px}.contact-arrow{display:none}}
 </style>
+
