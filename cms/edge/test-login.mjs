@@ -15,6 +15,16 @@ const readBytes=async(req,max)=>{
 };
 const read=async(req,max)=>{if(!req.headers.get('content-type')?.startsWith('application/json'))throw Error('Invalid request');return JSON.parse(new TextDecoder().decode(await readBytes(req,max)));};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+// Only the server can start the fixed, read-only build workflow. Never reflect credentials or provider error bodies.
+export async function dispatchDemo(env,fetcher=fetch){
+ const token=env.NVO_GITHUB_PUBLISH_TOKEN;
+ if(!token)return {dispatch:'not-configured'};
+ try{
+  const response=await fetcher('https://api.github.com/repos/Barloss94/NVO/actions/workflows/nvo-demo-publication.yml/dispatches',{method:'POST',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2026-03-10','Content-Type':'application/json'},body:JSON.stringify({ref:'main'}),redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!response.ok)return {dispatch:'failed'};
+  return {dispatch:'started'};
+ }catch{return {dispatch:'failed'};}
+}
 export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
  return async req=>{
   const operation=new URL(req.url).pathname.split('/').at(-1);
@@ -25,7 +35,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
   }
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
-  if(req.method!=='POST'||!['login','session-status','resume','save','logout','media','upload','remove-media','demo-releases','demo-publish','demo-restore','demo-reset'].includes(operation))return reply(404,{error:'Niet gevonden.'});
+  if(req.method!=='POST'||!['login','session-status','resume','save','logout','media','upload','remove-media','demo-releases','demo-publish','demo-restore','demo-reset','demo-retry'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
@@ -79,22 +89,31 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
    if(operation==='demo-releases'){
     const [live]=await db('nvo_cms_demo_live?select=release_id');const rows=await db('nvo_cms_demo_releases?user_id=eq.'+session.user_id+'&select=id,created_at,entry_count&order=created_at.desc&limit=20');return reply(200,{current:live?.release_id||null,releases:rows});
    }
+   const publicationAction=['demo-publish','demo-reset','demo-restore','demo-retry'].includes(operation);
+   if(publicationAction){
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-demo-publish:'+session.user_id,p_limit:10,p_seconds:3600})});if(allowed!==true)return reply(429,{error:'Probeer later opnieuw.'});
+   }
+   if(operation==='demo-retry'){
+    const [live]=await db('nvo_cms_demo_live?select=release_id');if(!live)return reply(409,{error:'Er is geen vrijgegeven proefversie.'});
+    const [row]=await db('nvo_cms_demo_releases?id=eq.'+live.release_id+'&user_id=eq.'+session.user_id+'&select=id');
+    if(!row)return reply(403,{error:'Niet toegestaan.'});
+    return reply(200,{ok:true,id:row.id,...await dispatchDemo(env,fetcher)});
+   }
    if(operation==='demo-publish'){
     const data=await read(req,4096);if(data.confirmPublic!==true)return reply(400,{error:'Bevestig openbare proefpublicatie.'});
     const w=await workspace(session.user_id);if(!w||data.version!==w.version)return reply(409,{error:'Vernieuw de oefeninhoud.'});
-    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-demo-publish:'+session.user_id,p_limit:10,p_seconds:3600})});if(!allowed)return reply(429,{error:'Probeer later opnieuw.'});
     const [live]=await db('nvo_cms_demo_live?select=release_id');const previous=live?(await db('nvo_cms_demo_releases?id=eq.'+live.release_id+'&user_id=eq.'+session.user_id+'&select=snapshot'))[0]?.snapshot?.entries:[];
     const snapshot=await makeDemoSnapshot({drafts:w.drafts,previous:previous||[],files:await media(session.user_id),env,fetcher});
     const id=randomUUID();await db('nvo_cms_demo_releases',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,snapshot,entry_count:snapshot.entries.length})});
-    const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:id,p_version:w.version})});if(ok!==true)return reply(409,{error:'De oefeninhoud is gewijzigd; probeer opnieuw.'});return reply(200,{ok:true,id});
+    const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:id,p_version:w.version})});if(ok!==true)return reply(409,{error:'De oefeninhoud is gewijzigd; probeer opnieuw.'});return reply(200,{ok:true,id,...await dispatchDemo(env,fetcher)});
    }
    if(operation==='demo-reset'){
     const d=await read(req,4096);if(d.confirmPublic!==true)return reply(400,{error:'Bevestig terugzetten.'});
-    const id=randomUUID();await db('nvo_cms_demo_releases',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,snapshot:{version:1,mode:'demo',entries:[]},entry_count:0})});const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:id})});return reply(ok===true?200:409,{ok:ok===true});
+    const id=randomUUID();await db('nvo_cms_demo_releases',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,snapshot:{version:1,mode:'demo',entries:[]},entry_count:0})});const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:id})});return ok===true?reply(200,{ok:true,id,...await dispatchDemo(env,fetcher)}):reply(409,{error:'Terugzetten mislukt.'});
    }
    if(operation==='demo-restore'){
     const d=await read(req,4096);if(!uuid.test(d.id||'')||d.confirmPublic!==true)return reply(400,{error:'Bevestig welke openbare proefversie u wilt herstellen.'});
-    const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:d.id})});return reply(ok===true?200:409,{ok:ok===true});
+    const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:d.id})});return ok===true?reply(200,{ok:true,id:d.id,...await dispatchDemo(env,fetcher)}):reply(409,{error:'Terugzetten mislukt.'});
    }
    if(operation==='upload'){
     if(req.headers.get('content-type')!=='image/webp')return reply(415,{error:'Kies een geldige foto.'});

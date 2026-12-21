@@ -23,3 +23,36 @@ test('fixed media rewrite covers logos, srcset and mp4 without rewriting externa
  assert.equal(Object.keys(SITE_MEDIA).length,50);const path='images/team/nvo-verkeersregelaars-duo.webp';const h=`<img src="/NVO/${path}" srcset="/NVO/${path} 768w"><source src="/NVO/videos/verkeersbegeleiding-zandvoort.mp4"><img src="https://evil.invalid/NVO/${path}">`;
  const v=rewriteMediaReferences(h,'/NVO');assert.ok(v.includes(siteMediaUrl(path)));assert.ok(v.includes(siteMediaUrl('videos/verkeersbegeleiding-zandvoort.mp4')));assert.ok(v.includes('https://evil.invalid/NVO/'+path));assert.equal(rewriteMediaReferences(v,'/NVO'),v);
 });
+test('server starts the fixed GitHub workflow without exposing the credential or provider errors',async()=>{
+ const {dispatchDemo}=await import('../edge/test-login.mjs');
+ let calls=0;
+ const fetcher=async(url,o)=>{calls++;assert.equal(url,'https://api.github.com/repos/Barloss94/NVO/actions/workflows/nvo-demo-publication.yml/dispatches');assert.equal(o.method,'POST');assert.equal(o.redirect,'error');assert.equal(o.headers.Authorization,'Bearer test-only-token');assert.deepEqual(JSON.parse(o.body),{ref:'main'});return new Response(null,{status:204});};
+ assert.deepEqual(await dispatchDemo({},fetcher),{dispatch:'not-configured'});assert.equal(calls,0);
+ assert.deepEqual(await dispatchDemo({NVO_GITHUB_PUBLISH_TOKEN:'test-only-token'},fetcher),{dispatch:'started'});assert.equal(calls,1);
+ assert.deepEqual(await dispatchDemo({NVO_GITHUB_PUBLISH_TOKEN:'test-only-token'},async()=>new Response('do not expose provider details',{status:403})),{dispatch:'failed'});
+ assert.deepEqual(await dispatchDemo({NVO_GITHUB_PUBLISH_TOKEN:'test-only-token'},async()=>{throw Error('private details');}),{dispatch:'failed'});
+});
+test('publish, restore, reset and retry dispatch only after authorized activation',async()=>{
+ const {sessionHash}=await import('../server/access.mjs');
+ const token='a'.repeat(64),now=Date.now(),events=[];let live=null,allowActivate=true;const releases=new Map();
+ const db=async(path,o={})=>{
+  if(path.startsWith('nvo_cms_test_sessions'))return [{user_id:uid,last_seen:new Date(now).toISOString(),expires_at:new Date(now+60000).toISOString(),token_hash:sessionHash(token)}];
+  if(path.startsWith('nvo_cms_members')||path.startsWith('nvo_cms_import_staging')||path.startsWith('nvo_cms_test_media'))return [];
+  if(path.startsWith('nvo_cms_test_workspaces'))return [{version:1,drafts:[news]}];
+  if(path.startsWith('nvo_cms_demo_live'))return live?[{release_id:live}]:[];
+  if(path==='nvo_cms_demo_releases'&&o.method==='POST'){const row=JSON.parse(o.body);releases.set(row.id,row);return null;}
+  if(path.startsWith('nvo_cms_demo_releases?id=eq.')){const row=releases.get(path.split('id=eq.')[1].split('&')[0]);return row?[row]:[];}
+  if(path==='rpc/nvo_cms_rate')return true;
+  if(path==='rpc/nvo_cms_demo_activate'){if(!allowActivate)return false;live=JSON.parse(o.body).p_release;events.push('activate');return true;}
+  throw Error('unexpected '+path);
+ };
+ const handler=makeTestLogin({env:{...env,NVO_GITHUB_PUBLISH_TOKEN:'test-only-token'},database:db,clock:()=>now,fetcher:async()=>{assert.ok(live);events.push('dispatch');return new Response(null,{status:204});}});
+ const call=(op,body={},auth=true)=>handler(new Request('https://example.test/nvo-cms-test/'+op,{method:'POST',headers:{origin:'https://barloss94.github.io','content-type':'application/json',...(auth?{'x-nvo-test-session':token}:{})},body:JSON.stringify(body)}));
+ assert.equal((await call('demo-publish',{version:1,confirmPublic:true},false)).status,401);assert.equal(events.length,0);
+ assert.equal((await call('demo-publish',{version:1})).status,400);assert.equal(events.length,0);
+ const p=await (await call('demo-publish',{version:1,confirmPublic:true})).json();assert.equal(p.dispatch,'started');assert.deepEqual(events,['activate','dispatch']);
+ assert.equal((await (await call('demo-reset',{confirmPublic:true})).json()).dispatch,'started');
+ assert.equal((await (await call('demo-restore',{id:p.id,confirmPublic:true})).json()).dispatch,'started');assert.equal(live,p.id);
+ assert.equal((await (await call('demo-retry')).json()).dispatch,'started');assert.deepEqual(events,['activate','dispatch','activate','dispatch','activate','dispatch','dispatch']);
+ allowActivate=false;assert.equal((await call('demo-restore',{id:p.id,confirmPublic:true})).status,409);assert.equal(events.length,7);
+});
