@@ -30,7 +30,7 @@ test('private website previews use actual layouts, safe text and private images'
  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
  await page.getByRole('button',{name:'Websiteteksten',exact:true}).click();
  await page.getByRole('button',{name:/Kop · Mobiliteit met zekerheid/}).click();
- await page.getByLabel('Tekst *',{exact:true}).fill(hostile);
+ await page.locator('textarea').fill(hostile);
  await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();
  const iframe=page.getByTitle('Privé websitevoorbeeld'),frame=page.frameLocator('iframe[title="Privé websitevoorbeeld"]');
  await expect(iframe).toHaveAttribute('sandbox','');
