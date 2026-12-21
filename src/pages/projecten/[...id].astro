@@ -6,14 +6,14 @@ import Site from '../../layouts/Site.astro';
 import DetailHeader from '../../components/DetailHeader.astro';
 import Section from '../../components/Section.astro';
 import {getCollection,render,type CollectionEntry} from 'astro:content';
-import {cmsProjects,type CMSProject} from '../../lib/cms/public-content';
-export async function getStaticPaths(){return (cmsProjects??await getCollection('projects',({data})=>data.approved)).map(project=>({params:{id:project.id},props:{project}}));}
+import {projectEntriesFor,type CMSProject} from '../../lib/cms/public-content';
+export async function getStaticPaths(){return projectEntriesFor(await getCollection('projects',({data})=>data.approved)).map(project=>({params:{id:project.id},props:{project}}));}
 interface Props {project:CollectionEntry<'projects'>|CMSProject}
 const {project}=Astro.props;
 const image=project.data.image??(project.data.demo?projectImage(project.data.sector):undefined);
 const Content='collection' in project?(await render(project)).Content:null;
 const cmsProject='collection' in project?null:project;
-const related=(cmsProjects??await getCollection('projects',({data})=>data.approved)).filter(p=>p.id!==project.id&&p.data.sector===project.data.sector).slice(0,3);
+const related=projectEntriesFor(await getCollection('projects',({data})=>data.approved)).filter(p=>p.id!==project.id&&p.data.sector===project.data.sector).slice(0,3);
 const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 ---
 <Site title={project.data.title} description={(project.data.demo?'Demonstratie: ':'')+project.data.summary} demo={project.data.demo}><DetailHeader title={project.data.title} summary={project.data.summary} parent="Projecten" parentPath="/projecten/" label={project.data.demo?'Demonstratieproject':undefined}/><Section>{image&&<img src={projectImageSrc(base,image)} alt={project.data.imageAlt??''} class="rounded-xl w-full max-h-[480px] object-cover" loading="lazy" decoding="async"/>}{project.data.demo&&<p class="my-5">Fictief demonstratieproject. De foto is illustratief.</p>}<div class="grid gap-8 lg:grid-cols-[2fr_1fr] mt-8"><article class="max-w-3xl">{Content?<Content/>:<><h2>{websiteCopy("projectdetail-002")}</h2><p class="my-4 whitespace-pre-wrap">{cmsProject?.situation}</p><h2>{websiteCopy("projectdetail-003")}</h2><p class="my-4 whitespace-pre-wrap">{cmsProject?.deployment}</p><h2>{websiteCopy("projectdetail-004")}</h2><p class="my-4 whitespace-pre-wrap">{cmsProject?.result}</p></>}</article><aside class="nvo-card self-start"><h2 class="text-2xl">{websiteCopy("projectdetail-005")}</h2><dl class="space-y-3 mt-4"><dt class="font-bold">{websiteCopy("projectdetail-006")}</dt><dd>{project.data.sector==='bouw-infra'?'Bouw & Infra':'Mobiliteit & Evenementen'}</dd><dt class="font-bold">{websiteCopy("projectdetail-007")}</dt><dd>{project.data.region??'Niet vermeld'}</dd><dt class="font-bold">{websiteCopy("projectdetail-008")}</dt><dd>{project.data.year??'Niet vermeld'}</dd><dt class="font-bold">{websiteCopy("projectdetail-009")}</dt><dd>{project.data.services.join(', ')}</dd></dl><a class="nvo-button nvo-button--primary mt-6" href={base+'/contact/project/'}>{websiteCopy("projectdetail-010")}</a></aside></div></Section><Section><h2>{websiteCopy("projectdetail-011")}</h2><div class="grid gap-4 md:grid-cols-3 mt-6">{related.map(p=><a class="nvo-card block" href={base+'/projecten/'+p.id+'/'}><h3 class="text-xl">{p.data.title}</h3><p>{p.data.summary}</p></a>)}</div></Section></Site>

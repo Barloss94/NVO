@@ -8,7 +8,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "prebuild": "node scripts/optimize-media.mjs",
-    "postbuild": "node scripts/build-cms-previews.mjs"
+    "postbuild": "node scripts/build-cms-previews.mjs && node scripts/rewrite-site-media.mjs"
   },
   "dependencies": {
     "@astrojs/react": "latest",

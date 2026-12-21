@@ -1,3 +1,4 @@
+import {makeDemoSnapshot} from './demo-publication.mjs';
 import {makeDb,sessionHash} from '../server/access.mjs';
 import {validateWebp,MAX_WEBP} from './webp.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
@@ -16,10 +17,15 @@ const read=async(req,max)=>{if(!req.headers.get('content-type')?.startsWith('app
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
  return async req=>{
+  const operation=new URL(req.url).pathname.split('/').at(-1);
+  // Public read exposes ONLY a detached, explicitly published demonstration snapshot.
+  if(operation==='published'&&req.method==='GET'){
+   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Proef gesloten.'});
+   try{const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});const [live]=await db('nvo_cms_demo_live?select=release_id');if(!live)return reply(200,{id:null,snapshot:{version:1,mode:'demo',entries:[]}});const [row]=await db('nvo_cms_demo_releases?id=eq.'+live.release_id+'&select=id,snapshot');return row?reply(200,row):reply(503,{error:'Niet beschikbaar.'});}catch{return reply(503,{error:'Niet beschikbaar.'});}
+  }
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
-  const operation=new URL(req.url).pathname.split('/').at(-1);
-  if(req.method!=='POST'||!['login','save','logout','media','upload','remove-media'].includes(operation))return reply(404,{error:'Niet gevonden.'});
+  if(req.method!=='POST'||!['login','save','logout','media','upload','remove-media','demo-releases','demo-publish','demo-restore','demo-reset'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
@@ -61,6 +67,26 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
    const hash=sessionHash(token);
    const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at');
    if(!session||Date.parse(session.expires_at)<=clock()||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   if(operation==='demo-releases'){
+    const [live]=await db('nvo_cms_demo_live?select=release_id');const rows=await db('nvo_cms_demo_releases?user_id=eq.'+session.user_id+'&select=id,created_at,entry_count&order=created_at.desc&limit=20');return reply(200,{current:live?.release_id||null,releases:rows});
+   }
+   if(operation==='demo-publish'){
+    const data=await read(req,4096);if(data.confirmPublic!==true)return reply(400,{error:'Bevestig openbare proefpublicatie.'});
+    const w=await workspace(session.user_id);if(!w||data.version!==w.version)return reply(409,{error:'Vernieuw de oefeninhoud.'});
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-demo-publish:'+session.user_id,p_limit:10,p_seconds:3600})});if(!allowed)return reply(429,{error:'Probeer later opnieuw.'});
+    const [live]=await db('nvo_cms_demo_live?select=release_id');const previous=live?(await db('nvo_cms_demo_releases?id=eq.'+live.release_id+'&user_id=eq.'+session.user_id+'&select=snapshot'))[0]?.snapshot?.entries:[];
+    const snapshot=await makeDemoSnapshot({drafts:w.drafts,previous:previous||[],files:await media(session.user_id),env,fetcher});
+    const id=randomUUID();await db('nvo_cms_demo_releases',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,snapshot,entry_count:snapshot.entries.length})});
+    const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:id,p_version:w.version})});if(ok!==true)return reply(409,{error:'De oefeninhoud is gewijzigd; probeer opnieuw.'});return reply(200,{ok:true,id});
+   }
+   if(operation==='demo-reset'){
+    const d=await read(req,4096);if(d.confirmPublic!==true)return reply(400,{error:'Bevestig terugzetten.'});
+    const id=randomUUID();await db('nvo_cms_demo_releases',{method:'POST',body:JSON.stringify({id,user_id:session.user_id,snapshot:{version:1,mode:'demo',entries:[]},entry_count:0})});const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:id})});return reply(ok===true?200:409,{ok:ok===true});
+   }
+   if(operation==='demo-restore'){
+    const d=await read(req,4096);if(!uuid.test(d.id||'')||d.confirmPublic!==true)return reply(400,{error:'Bevestig welke openbare proefversie u wilt herstellen.'});
+    const ok=await db('rpc/nvo_cms_demo_activate',{method:'POST',body:JSON.stringify({p_user:session.user_id,p_release:d.id})});return reply(ok===true?200:409,{ok:ok===true});
+   }
    if(operation==='upload'){
     if(req.headers.get('content-type')!=='image/webp')return reply(415,{error:'Kies een geldige foto.'});
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-cms-test-upload:'+session.user_id,p_limit:20,p_seconds:3600})});
@@ -81,7 +107,8 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     const data=await read(req,4096);const f=(await media(session.user_id)).find(x=>x.id===data.id&&x.bucket==='nvo-cms-test-media');
     if(!f)return reply(404,{error:'Alleen eigen oefenfoto’s kunnen worden verwijderd.'});
     const w=await workspace(session.user_id);
-    if(!w||w.drafts.some(d=>d.payload.asset===f.id))return reply(409,{error:'Maak de foto eerst los van alle opgeslagen concepten.'});
+    const used=await db('nvo_cms_demo_releases?user_id=eq.'+session.user_id+'&snapshot=cs.'+encodeURIComponent(JSON.stringify({entries:[{asset:{id:f.id}}]}))+'&select=id&limit=1');
+    if(!w||w.drafts.some(d=>d.payload.asset===f.id)||used.length)return reply(409,{error:'Maak de foto eerst los van alle opgeslagen concepten.'});
     const response=await deleteTestObject(f.storagePath);if(!response.ok)return reply(502,{error:'Verwijderen mislukt.'});
     await db('nvo_cms_test_media?id=eq.'+f.id+'&user_id=eq.'+session.user_id,{method:'DELETE'});
     return reply(200,{ok:true});

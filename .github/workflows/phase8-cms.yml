@@ -19,6 +19,7 @@ jobs:
       - run: npm run check
       - run: node cms/tests/snapshot-build.mjs
       - run: node cms/tests/artifact-build.mjs
+      - run: node cms/tests/demo-build.mjs
       - run: NVO_PAGES_DEMO=true npm run build
       - run: npm install --no-save --no-audit --no-fund @playwright/test@1.66.1
       - run: npx playwright install --with-deps chromium
