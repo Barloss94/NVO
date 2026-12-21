@@ -62,6 +62,8 @@ test('private website previews use actual layouts, safe text and private images'
  const touch=await page.context().newCDPSession(page);
  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
  await handle.scrollIntoViewIfNeeded();
+ // Keep both adjacent rows clear of sticky header and mobile action bar.
+ await handle.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-300,behavior:'instant'}));
  const touchStart=await handle.boundingBox(),touchTarget=await first.boundingBox();
  const tx=touchStart.x+touchStart.width/2,ty=touchStart.y+touchStart.height/2,downY=touchTarget.y+touchTarget.height-2;
  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tx,y:ty}]});

@@ -41,7 +41,7 @@ for(const mobile of [false,true])test('CMS menu login, navigation, logout and re
  await open();await nav.getByRole('link',{name:'Medewerkersportaal',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Oefeninzet'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Post 04 – Calamiteitenroute',exact:false})).toBeVisible();
- await page.getByLabel('Inzet',{exact:true}).selectOption('vast-01');
+ await page.locator('#portal-plan').selectOption('vast-01');
  await expect(page.getByRole('button',{name:'Post 04 – Calamiteitenroute',exact:false})).toHaveCount(0);
  await page.getByRole('link',{name:'Websitebeheer',exact:true}).last().click();
  await expect(page.getByRole('heading',{name:'Websitebeheer',exact:true})).toBeVisible();
