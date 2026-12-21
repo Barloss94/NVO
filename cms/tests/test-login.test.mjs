@@ -73,3 +73,14 @@ test('existing detail references link to existing private files without clearing
  assert.deepEqual(mapped.map(d=>d.payload.asset),['one','one','two',undefined,'chosen']);
  assert.equal(mapped[0].demo,true);
 });
+test('menu status and resume require a valid isolated session and never expose token or storage paths',async()=>{
+ const {handler,paths}=factory(),d=await (await handler(req(data))).json(),h={'x-nvo-test-session':d.testToken};
+ for(const op of ['session-status','resume'])assert.equal((await handler(req({}, {},op))).status,401);
+ const status=await (await handler(req({},h,'session-status'))).json();
+ assert.equal(status.role,'demo-admin');assert.ok(Date.parse(status.expiresAt)>Date.now());assert.equal(status.drafts,undefined);
+ const resumed=await (await handler(req({},h,'resume'))).json();
+ assert.deepEqual(resumed.drafts,d.drafts);assert.equal(resumed.version,d.version);assert.equal(resumed.testToken,undefined);
+ assert.equal(paths.length,1); // No second password login or email.
+ await handler(req({},h,'logout'));
+ for(const op of ['session-status','resume'])assert.equal((await handler(req({},h,op))).status,401);
+});

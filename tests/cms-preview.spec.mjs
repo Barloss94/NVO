@@ -17,7 +17,7 @@ test('private website previews use actual layouts, safe text and private images'
   if(url.startsWith(api)){
    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-   if(url.endsWith('/login'))return route.fulfill({json:{ok:true,role:'demo-admin',testToken:'browser-fixture',version:1,drafts,media:[{id:asset,name:'Voorbeeldfoto',mime:'image/png',path:'Oefenfoto',bytes:100}]},headers});
+   if(url.endsWith('/login'))return route.fulfill({json:{ok:true,role:'demo-admin',testToken:'a'.repeat(64),version:1,drafts,media:[{id:asset,name:'Voorbeeldfoto',mime:'image/png',path:'Oefenfoto',bytes:100}]},headers});
    if(url.endsWith('/media')){mediaReads++;return route.fulfill({body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAD0lEQVQImWNgaGgAIQgFABoOBAF5E+7/AAAAAElFTkSuQmCC','base64'),contentType:'image/png',headers});}
    if(url.endsWith('/save'))saves++;
    return route.fulfill({status:400,headers});
