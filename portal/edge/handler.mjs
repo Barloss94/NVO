@@ -1,0 +1,87 @@
+import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
+const origin='https://barloss94.github.io';
+const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session','Vary':'Origin'};
+const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const max=5*1024*1024, bucket='nvo-portal-demo-quarantine';
+const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
+export async function boundedBytes(req,limit=max){
+ const reader=req.body?.getReader();if(!reader)throw Error('Geen bestand');
+ const parts=[];let size=0;
+ for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Bestand te groot');}parts.push(value);}
+ if(!size)throw Error('Leeg bestand');
+ return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+export function validFile(name,b){
+ const ext=name.split('.').at(-1)?.toLowerCase();
+ const txt=new TextDecoder().decode(b.slice(0,8));
+ if(ext==='pdf')return txt.startsWith('%PDF-');
+ if(ext==='png')return [137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);
+ if(['jpg','jpeg'].includes(ext))return b[0]===255&&b[1]===216&&b[2]===255;
+ if(ext==='txt'){try{return !new TextDecoder('utf-8',{fatal:true}).decode(b).includes('\0');}catch{return false;}}
+ return false;
+}
+export async function scanBytes(env,bytes,digest,fetcher=fetch){
+ if(env.NVO_PORTAL_SCAN_MODE!=='scanner')return 'waiting';
+ try{
+  const url=new URL(env.NVO_PORTAL_SCANNER_URL);
+  if(url.protocol!=='https:'||url.username||url.password||!env.NVO_PORTAL_SCANNER_TOKEN)return 'error';
+  const r=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.NVO_PORTAL_SCANNER_TOKEN,'Content-Type':'application/octet-stream','X-NVO-SHA256':digest},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});
+  if(!r.ok)return 'error';const d=await r.json();
+  return d.sha256===digest&&['clean','blocked'].includes(d.status)?d.status:'error';
+ }catch{return 'error';}
+}
+export function makeHandler(env,fetcher=fetch){
+ const api=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
+ const auth={apikey:key,Authorization:'Bearer '+key};
+ const db=async(path,options={})=>{
+  const r=await fetcher(api+'/rest/v1/'+path,{...options,headers:{...auth,'Content-Type':'application/json',...options.headers},signal:AbortSignal.timeout(12000),redirect:'error'});
+  if(!r.ok)throw Error('Database niet beschikbaar');return r.status===204?null:await r.json().catch(()=>null);
+ };
+ const pathFor=(user,id)=>user+'/'+id;
+ const store=(path,options={})=>fetcher(api+'/storage/v1/object/'+bucket+'/'+path,{...options,headers:{...auth,...options.headers},redirect:'error',signal:AbortSignal.timeout(15000)});
+ return async req=>{
+  if(req.headers.get('origin')!==origin)return json(403,{error:'Niet toegestaan.'});
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+  if(req.method!=='POST')return json(405,{error:'Niet toegestaan.'});
+  if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true'||env.NVO_PORTAL_DEMO_DISABLED==='true')return json(503,{error:'Proefportaal gesloten.'});
+  try{
+   const token=req.headers.get('x-nvo-test-session')||'';
+   if(!/^[a-f0-9]{64}$/.test(token))return json(401,{error:'Log opnieuw in.'});
+   const digest=await hash(new TextEncoder().encode(token));
+   const now=new Date(),cutoff=new Date(+now-900000).toISOString();
+   const query='nvo_cms_test_sessions?token_hash=eq.'+digest+'&expires_at=gt.'+encodeURIComponent(now.toISOString())+'&last_seen=gt.'+encodeURIComponent(cutoff)+'&select=user_id,last_seen';
+   const [session]=await db(query);
+   if(!session||Date.parse(session.last_seen)>+now)return json(401,{error:'Log opnieuw in.'});
+   const user=session.user_id;
+   const members=await db('nvo_cms_members?user_id=eq.'+user+'&select=user_id');
+   if(members.length)return json(403,{error:'Geen toegang tot proefportaal.'});
+   const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
+   if(!active)return json(401,{error:'Log opnieuw in.'});
+   const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
+   const fields='id,created_at,route,plan,post,name,bytes,context,scan_status,reviewed';
+   const queryUploads='nvo_portal_demo_uploads?user_id=eq.'+user;
+   if(operation==='list')return json(200,{items:await db(queryUploads+'&select='+fields+'&order=created_at.desc&limit=100'),scanner:env.NVO_PORTAL_SCAN_MODE==='scanner'});
+   if(operation!=='upload')return json(404,{error:'Niet gevonden.'});
+   const route=url.searchParams.get('route'),plan=url.searchParams.get('plan'),post=url.searchParams.get('post')||'';
+   const context=uploadContext(route,plan,post);
+   const name=(url.searchParams.get('name')||'').trim();
+   if(!name||name.length>120||/[\x00-\x1f\/\\]/.test(name))return json(400,{error:'Ongeldige bestandsnaam.'});
+   if(req.headers.get('content-type')!=='application/octet-stream')return json(415,{error:'Ongeldig bestand.'});
+   const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-upload:'+user,p_limit:10,p_seconds:3600})});
+   if(allowed!==true)return json(429,{error:'Te veel uploads; probeer later.'});
+   const list=await db(queryUploads+'&select=id&limit=25');
+   if(list.length>=25)return json(409,{error:'Maximaal 25 proefbestanden.'});
+   const bytes=await boundedBytes(req);
+   if(!validFile(name,bytes))return json(415,{error:'Kies een geldige PDF, PNG, JPG of TXT.'});
+   const id=crypto.randomUUID(),fileHash=await hash(bytes),path=pathFor(user,id);
+   const stored=await store(path,{method:'POST',headers:{'Content-Type':'application/octet-stream','x-upsert':'false'},body:bytes});
+   if(!stored.ok)return json(502,{error:'Opslaan mislukt.'});
+   try{
+    await db('nvo_portal_demo_uploads',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({id,user_id:user,route,plan,post,name,bytes:bytes.length,sha256:fileHash,context})});
+   }catch(e){await store(path,{method:'DELETE'}).catch(()=>{});throw e;}
+   const scan=await scanBytes(env,bytes,fileHash,fetcher);
+   if(scan!=='waiting')await db(queryUploads+'&id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({scan_status:scan})});
+   return json(201,{id,scan_status:scan,releaseEligible:canRelease({mode:env.NVO_PORTAL_SCAN_MODE,scan,reviewRequired:context.review,approved:false})});
+  }catch{return json(400,{error:'De aanvraag is niet uitgevoerd. Controleer het bestand en probeer opnieuw.'});}
+ };
+}
