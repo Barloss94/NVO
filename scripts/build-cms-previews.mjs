@@ -10,7 +10,8 @@ import {copyRegistry} from '../src/lib/cms/copy-registry.ts';
 const demo=process.env.NVO_PAGES_DEMO==='true';
 if(!demo&&process.env.NVO_CMS_ADMIN_BUILD!=='true')process.exit(0);
 if(process.env.NVO_CONTENT_SNAPSHOT||process.env.NVO_CMS_TEMPLATE_MODE)throw new Error('Refusing to generate previews from a supplied snapshot');
-const output='dist/beheer/voorbeelden';
+const buildOutput=process.env.NVO_CMS_PREVIEW_OUTPUT||'dist';
+const output=join(buildOutput,'beheer/voorbeelden');
 const base=demo?'/NVO':'';
 const field=k=>'NVO__FIELD__'+k+'__END';
 const asset='11111111-1111-4111-8111-111111111111';
@@ -38,11 +39,11 @@ async function compile(mode,fixture){
  const env={PATH:process.env.PATH,HOME:process.env.HOME,LANG:'C.UTF-8',NODE_ENV:'production',ASTRO_TELEMETRY_DISABLED:'1',NVO_CMS_TEMPLATE_MODE:'true',NVO_PAGES_DEMO:'false',...(fixture?{NVO_CONTENT_SNAPSHOT:snapshot}:{})};
  const build=spawnSync('node',['node_modules/astro/bin/astro.mjs','build','--outDir',dir],{env,stdio:'inherit'});
  if(build.status!==0)throw new Error('Preview template build failed');
- const assets=join(dir,'_astro');await mkdir(join(output,'styles'),{recursive:true});await mkdir('dist/_astro',{recursive:true});
+ const assets=join(dir,'_astro');await mkdir(join(output,'styles'),{recursive:true});await mkdir(join(buildOutput,'_astro'),{recursive:true});
  for(const path of await walk(assets)){const name=relative(assets,path);if(/^[a-zA-Z0-9._-]+\.css$/.test(name)){
   const css=(await readFile(path,'utf8')).replaceAll('url(/_astro/','url('+base+'/_astro/');
   await writeFile(join(output,'styles',name),css);
- }else if(/^[a-zA-Z0-9._-]+\.woff2?$/.test(name))await copyFile(path,join('dist/_astro',name));}
+ }else if(/^[a-zA-Z0-9._-]+\.woff2?$/.test(name))await copyFile(path,join(buildOutput,'_astro',name));}
  const routes=(await walk(dir)).filter(p=>p.endsWith('/index.html')&&!relative(dir,p).startsWith('beheer/')&&!relative(dir,p).startsWith('design-system/'));
  for(const path of routes){
   const route=relative(dir,path).replace(/index\.html$/,'');

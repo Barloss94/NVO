@@ -8,7 +8,7 @@ import {parseSnapshot,snapshotNews,snapshotProjects,imageFor} from '../../src/li
 const release='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
 const photo={id,alt:'Foto',cleared:true};
 const news={kind:'news',slug:'nieuws',status:'approved',payload:{title:'Nieuws',summary:'Intro',category:'Bedrijfsnieuws',date:'2020-01-01',body:'Tekst',asset:id},asset:photo};
-const job={id:release,state:'building',created_at:'2026-12-21T00:00:00Z',manifest:{version:1,entries:[news]}};
+const job={id:release,state:'building',runner_id:'123',created_at:'2026-12-21T00:00:00Z',manifest:{version:1,entries:[news]}};
 const bytes=await sharp({create:{width:64,height:32,channels:3,background:'red'}}).webp().toBuffer();
 function fixture(enabled=false){
  const objects=new Map(),writes=[];let cleared=true;
@@ -69,12 +69,12 @@ test('build endpoint denies media staging without allowed OIDC and with build di
  const {makeBuildHandler}=await import('../edge/build-handler.mjs');
  const path='https://example.test/functions/v1/nvo-cms-build/stage/'+release+'/'+id+'/480';
  const request=()=>new Request(path,{method:'POST',headers:{'content-type':'image/webp'},body:bytes});
- const unavailable=makeBuildHandler({env:{},verify:async()=>({ref:'refs/heads/main'}),database:async()=>{throw Error('must not access DB')}});
+ const unavailable=makeBuildHandler({env:{},verify:async()=>({ref:'refs/heads/main',run_id:'123'}),database:async()=>{throw Error('must not access DB')}});
  assert.equal((await unavailable(request())).status,503);
  const denied=makeBuildHandler({env:{NVO_CMS_BUILD_ENABLED:'true'},verify:async()=>{throw Error('denied')},database:async()=>{throw Error('must not access DB')}});
  assert.equal((await denied(request())).status,403);
  const writes=[];
- const handler=makeBuildHandler({env:{NVO_CMS_BUILD_ENABLED:'true',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'server-test'},verify:async()=>({ref:'refs/heads/main'}),database:async p=>p.startsWith('nvo_cms_releases')?[job]:[{publication_cleared:true,alt_text:'Foto',storage_path:'assets/'+id+'/1920.webp'}],fetcher:async(url,o)=>{writes.push(String(url));assert.equal(o.method,'POST');return new Response(null,{status:201});}});
+ const handler=makeBuildHandler({env:{NVO_CMS_BUILD_ENABLED:'true',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'server-test'},verify:async()=>({ref:'refs/heads/main',run_id:'123'}),database:async p=>p.startsWith('nvo_cms_releases')?[job]:[{publication_cleared:true,alt_text:'Foto',storage_path:'assets/'+id+'/1920.webp'}],fetcher:async(url,o)=>{writes.push(String(url));assert.equal(o.method,'POST');return new Response(null,{status:201});}});
  assert.equal((await handler(request())).status,201);
  assert.equal(writes.length,1);assert.match(writes[0],/\/nvo-cms-release-media\/releases\//);assert.ok(!writes[0].includes(MEDIA_BUCKET));
 });

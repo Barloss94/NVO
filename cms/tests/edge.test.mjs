@@ -27,3 +27,10 @@ test('edge runner allows only the intended repository, branch and workflow',asyn
  const branch={...c,ref:'refs/heads/phase-8-cms',workflow_ref:'Barloss94/NVO/.github/workflows/nvo-cms-release.yml@refs/heads/phase-8-cms',event_name:'push'};
  assert.equal(allowedClaims(branch,{now}),false);assert.equal(allowedClaims(branch,{now,probe:true}),true);
 });
+test('withdrawal removes all published variants and fails visibly if Storage refuses',async()=>{
+ const id='22222222-2222-4222-8222-222222222222',rel='11111111-1111-4111-8111-111111111111';let fail=false;const deleted=[];
+ const db=async(path,o={})=>{if(path.startsWith('rpc/'))return true;if(path.startsWith('nvo_cms_releases?select=id'))return [{id:rel}];throw Error(path);};
+ const handler=makeHandler({env:{CMS_ORIGIN:origin,NVO_CMS_ENABLED:'true',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'server-test'},database:db,authOverride:{session:async()=>({user_id:id,member:{role:'admin'},method:'passkey',created_at:new Date().toISOString()})},fetcher:async(url,o)=>{deleted.push(...JSON.parse(o.body).prefixes);return new Response(null,{status:fail?500:200});}});
+ const withdraw=()=>handler(req('media/describe',{method:'POST',headers:{'x-nvo-session':'a'.repeat(64),'content-type':'application/json'},body:JSON.stringify({id,alt:'Foto',cleared:false})}));
+ assert.equal((await withdraw()).status,200);assert.equal(deleted.length,4);assert.ok(deleted.every(p=>p.startsWith('releases/'+rel+'/'+id+'/')));fail=true;assert.equal((await withdraw()).status,502);
+});

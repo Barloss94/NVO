@@ -10,8 +10,9 @@ on:
         default: false
 permissions:
   contents: read
+  pages: read
 concurrency:
-  group: nvo-phase7-pages-${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'deploy' || 'verify' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'nvo-cms-release' || 'nvo-phase7-pages-verify' }}
   cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
 jobs:
   verify:
@@ -47,6 +48,13 @@ jobs:
         with:
           name: phase7-verified-demo
           path: dist/
+      - name: Refuse demo publication on a configured production domain
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          domain=$(gh api repos/Barloss94/NVO/pages --jq '.cname // ""')
+          test -z "$domain" || { echo 'Demo publication blocked on a custom domain'; exit 1; }
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
         with:

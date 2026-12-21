@@ -64,7 +64,7 @@ export function makeHandler({env,fetcher=fetch,database=null,authOverride=null})
     return reply(404,{error:'Niet gevonden'});
    }
  const s=await auth.session(bearer(req));if(!s)return reply(401,{error:'Log opnieuw in.'});
- if(path==='/api/cms/me'&&req.method==='GET')return reply(200,{role:s.member.role,method:s.method,freshPasskey:fresh(s),activationEnabled:false});
+ if(path==='/api/cms/me'&&req.method==='GET')return reply(200,{role:s.member.role,method:s.method,freshPasskey:fresh(s),activationEnabled:env.NVO_CMS_ACTIVATE_ENABLED==='true'&&env.NVO_CMS_MEDIA_PUBLISH_ENABLED==='true'});
  if(path==='/api/cms/members'&&req.method==='GET'){if(s.member.role!=='admin')return reply(403,{error:'Niet toegestaan'});return reply(200,await db('nvo_cms_members?select=user_id,display_email,role,active&order=created_at.desc&limit=100'));}
  if(path==='/api/cms/invite'&&req.method==='POST'){if(s.member.role!=='admin'||!fresh(s))return reply(403,{error:'Log opnieuw in met een passkey.'});const d=await read(req);return reply(200,await invite(s,d.email,d.role));}
  if(path==='/api/cms/member/disable'&&req.method==='POST'){if(s.member.role!=='admin'||!fresh(s))return reply(403,{error:'Log opnieuw in met een passkey.'});const d=await read(req);if(!/^[a-f0-9-]{36}$/i.test(d.id||''))return reply(400,{error:'Ongeldig account.'});await post('rpc/nvo_cms_disable_member',{p_actor:s.user_id,p_session:s.token_hash,p_target:d.id});return reply(200,{ok:true});}
@@ -86,11 +86,20 @@ export function makeHandler({env,fetcher=fetch,database=null,authOverride=null})
   const r=await storage('/object/authenticated/nvo-cms-private/'+a.storage_path);if(!r.ok)return reply(404,{error:'Niet gevonden'});
   return new Response(r.body,{headers:{...cors,'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
  }
- if(path==='/api/cms/media/describe'&&req.method==='POST'){const d=await read(req);if(!/^[a-f0-9-]{36}$/i.test(d.id||'')||typeof d.alt!=='string'||!d.alt.trim()||d.alt.length>500||typeof d.cleared!=='boolean')return reply(400,{error:'Vul de beschrijving in.'});const rows=await db('nvo_cms_assets?id=eq.'+encodeURIComponent(d.id),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({alt_text:d.alt.trim(),publication_cleared:d.cleared})});if(rows.length!==1)return reply(404,{error:'Foto niet gevonden'});await post('nvo_cms_audit',{actor:s.user_id,action:'media_describe',target:d.id});return reply(200,{ok:true});}
+ if(path==='/api/cms/media/describe'&&req.method==='POST'){const d=await read(req);if(!/^[a-f0-9-]{36}$/i.test(d.id||'')||typeof d.alt!=='string'||!d.alt.trim()||d.alt.length>500||typeof d.cleared!=='boolean')return reply(400,{error:'Vul de beschrijving in.'});if(!uuid.test(d.id))return reply(400,{error:'Ongeldige foto.'});
+  if(await post('rpc/nvo_cms_set_media_clearance',{p_actor:s.user_id,p_asset:d.id,p_alt:d.alt.trim(),p_cleared:d.cleared})!==true)return reply(404,{error:'Foto niet gevonden'});
+  if(!d.cleared){
+   // Enumerate all releases referencing this asset, not just the current release.
+   const filter=encodeURIComponent(JSON.stringify({entries:[{asset:{id:d.id}}]}));
+   for(let offset=0;;offset+=100){const releases=await db('nvo_cms_releases?select=id&manifest=cs.'+filter+'&order=id&limit=100&offset='+offset);const prefixes=releases.flatMap(r=>[480,768,1200,1920].map(w=>'releases/'+r.id+'/'+d.id+'/'+w+'.webp'));
+    if(prefixes.length){const res=await storage('/object/nvo-cms-public-media',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes})});if(!res.ok)return reply(502,{error:'Vrijgave ingetrokken, maar niet alle openbare bestanden konden worden verwijderd. Probeer opnieuw.'});}
+    if(releases.length<100)break;
+   }
+  }return reply(200,{ok:true});}
  if(path==='/api/cms/media'&&req.method==='GET')return reply(200,await db('nvo_cms_assets?select=id,alt_text,publication_cleared,created_at&order=created_at.desc&limit=100'));
  if(path==='/api/cms/entries'&&req.method==='GET'){
   const allowed=s.member.role==='admin'?kinds:kinds.filter(k=>!['company','legal'].includes(k));
-  const rows=await db('nvo_cms_entries?kind=in.('+allowed.join(',')+')&select=id,kind,slug,nvo_cms_revisions(id,version,payload,status,created_at)&order=created_at.desc&limit=100');return reply(200,rows);
+  const rows=[];for(let offset=0;offset<10000;offset+=100){const part=await db('nvo_cms_entries?kind=in.('+allowed.join(',')+')&select=id,kind,slug,nvo_cms_revisions(id,version,payload,status,created_at)&order=id&limit=100&offset='+offset);rows.push(...part);if(part.length<100)break;}return reply(200,rows);
  }
  if(path==='/api/cms/save'&&req.method==='POST'){
   const d=await read(req);if(!kinds.includes(d.kind)||!Number.isInteger(d.expected)||d.expected<0)return reply(400,{error:'Ongeldige invoer'});
@@ -104,8 +113,13 @@ export function makeHandler({env,fetcher=fetch,database=null,authOverride=null})
   if(d.action!=='reject'){if(r.payload.asset){const [a]=await db('nvo_cms_assets?id=eq.'+encodeURIComponent(r.payload.asset)+'&select=id,publication_cleared,alt_text');if(!a?.publication_cleared||!a.alt_text.trim())return reply(400,{error:'Geef de gekozen foto eerst vrij.'});}const errors=validate(kind,r.payload);if(errors.length)return reply(400,{error:errors.join(' ')});}
   return reply(200,await post('rpc/nvo_cms_review',{p_actor:s.user_id,p_revision:d.id,p_action:d.action}));
  }
- if(path==='/api/cms/releases'&&req.method==='GET'){if(s.member.role!=='admin')return reply(403,{error:'Niet toegestaan'});return reply(200,await db('nvo_cms_releases?select=id,state,created_at,deployed_at&order=created_at.desc&limit=20'));}
- if(path==='/api/cms/activate'&&req.method==='POST')return reply(403,{error:'Livepublicatie wacht op technische acceptatie.'});
+ if(path==='/api/cms/releases'&&req.method==='GET'){if(s.member.role!=='admin')return reply(403,{error:'Niet toegestaan'});const rows=await db('nvo_cms_releases?select=id,state,created_at,deployed_at&order=created_at.desc&limit=20');const [live]=await db('nvo_cms_live_release?select=release_id');return reply(200,rows.map(r=>({...r,current:r.id===live?.release_id}))); }
+ if(path==='/api/cms/activate'&&req.method==='POST'){
+  if(env.NVO_CMS_ACTIVATE_ENABLED!=='true'||env.NVO_CMS_MEDIA_PUBLISH_ENABLED!=='true'||s.member.role!=='admin'||!fresh(s))return reply(403,{error:'Livepublicatie vereist een recente passkey en technische vrijgave.'});
+  const d=await read(req);if(!uuid.test(d.id||''))return reply(400,{error:'Ongeldige release.'});
+  const [r]=await db('nvo_cms_releases?id=eq.'+d.id+'&select=artifact_parts');if(!r?.artifact_parts?.length)return reply(409,{error:'Deze versie is niet veilig opgeslagen.'});
+  return reply(200,{id:await post('rpc/nvo_cms_request_activation',{p_actor:s.user_id,p_session:s.token_hash,p_release:d.id})});
+ }
  if(path==='/api/cms/release'&&req.method==='POST'){if(s.member.role!=='admin'||!fresh(s))return reply(403,{error:'Log opnieuw in met een passkey.'});return reply(200,{id:await post('rpc/nvo_cms_queue_release',{p_actor:s.user_id,p_session:s.token_hash})});}
 
  return reply(404,{error:'Niet gevonden'});
