@@ -43,6 +43,14 @@ test('private website previews use actual layouts, safe text and private images'
  await expect.poll(async()=>Math.round((await iframe.boundingBox()).width)).toBeLessThanOrEqual(390);
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.getByRole('button',{name:'Nieuwe tekstsectie',exact:true}).click();
+ await page.getByLabel('Titel').fill('Extra sectie');
+ await page.locator('textarea').fill(hostile);
+ await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();
+ await expect(frame.locator('main section[id^="section-"] h2')).toHaveText('Extra sectie');
+ await expect(frame.locator('main section[id^="section-"] p')).toHaveText(hostile);
+ await expect(frame.locator('img[src*="invalid.example"]')).toHaveCount(0);
+ await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await page.getByRole('button',{name:'Nieuws',exact:true}).click();
  await page.getByRole('button',{name:/Privé nieuws/}).click();
  await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();

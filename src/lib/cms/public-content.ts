@@ -1,6 +1,6 @@
 import type {Project} from '../../components/Portfolio';
 import {news as demoNews,jobs as demoJobs} from '../../data/demo';
-import {readSnapshot,snapshotNews,snapshotJobs,snapshotProjects,imageFor,resolvePageCopy} from './publication.mjs';
+import {readSnapshot,snapshotNews,snapshotJobs,snapshotProjects,imageFor,resolvePageCopy,snapshotPageSections} from './publication.mjs';
 export type NewsItem={id:string;title:string;summary:string;category:string;date:string;body:string;sections:{title:string;body:string}[];demo:boolean;image?:{src:string;alt:string}};
 export type JobItem={id:string;title:string;summary:string;region:string;hours:string;requirements:string;body:string;tasks:string[];profile:string[];demo:boolean;terms?:string;closed?:boolean;image?:{src:string;alt:string}};
 type SnapshotEntry={kind:string;slug:string;payload:Record<string,string>;asset:{id:string;alt:string}|null};
@@ -17,6 +17,7 @@ export const cmsProjects:CMSProject[]|null=snapshot===null?null:snapshotProjects
 export function projectEntriesFor<T extends {id:string}>(baseline:T[]):(T|CMSProject)[]{return cmsProjects===null?baseline:usingDemoCms?mergeDemo<T|CMSProject>(baseline,cmsProjects):cmsProjects;}
 
 export const cmsAlbums:{title:string;description:string;photos:{src:string;alt:string}[]}[]|null=(usingDemoCms&&!snapshot?.some(e=>e.kind==='album')?null:snapshot)?.filter(e=>e.kind==='album').map(e=>({title:e.payload.title,description:e.payload.description,photos:(snapshot??[]).filter(p=>p.kind==='photo'&&p.payload.album===e.slug).map(p=>imageFor(p)!)}))??null;
+export const pageSections=(page:string):{id:string;title:string;body:string}[]=>snapshotPageSections(snapshot,page);
 export const pageText=(page:string)=>snapshot?.find(e=>e.kind==='page'&&e.payload.page===page&&!e.payload.block)?.payload;
 export const websiteCopy=(key:string):string=>import.meta.env.NVO_CMS_TEMPLATE_MODE==='true'?'NVO__COPY__'+key+'__END':resolvePageCopy(snapshot,key);
 export const legalText=(page:string)=>snapshot?.find(e=>e.kind==='legal'&&e.payload.page===page)?.payload;

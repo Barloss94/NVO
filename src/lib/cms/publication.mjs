@@ -2,7 +2,7 @@ import {siteMediaUrl,SITE_MEDIA} from './site-media.mjs';
 import {publicMediaUrl,validMediaId} from './public-media.mjs';
 import {readFileSync} from 'node:fs';
 import {copyRegistry} from './copy-registry.ts';
-import {sections,validate,projectLocation} from './model.ts';
+import {sections,validate,projectLocation,isCustomSection} from './model.ts';
 const knownSiteMedia=new Set(Object.keys(SITE_MEDIA).map(siteMediaUrl));
 export const validDemoMedia=(src,id)=>typeof src==='string'&&(knownSiteMedia.has(src)||src.startsWith('https://vihbxfezjfzjlklwpdtl.supabase.co/storage/v1/object/public/nvo-demo-public-media/sha256/')&&/^https:\/\/vihbxfezjfzjlklwpdtl\.supabase\.co\/storage\/v1\/object\/public\/nvo-demo-public-media\/sha256\/[a-f0-9]{64}\/[a-f0-9-]{36}\.webp$/.test(src)&&src.endsWith('/'+id+'.webp'));
 const supported=new Set(Object.keys(sections));
@@ -51,3 +51,9 @@ export function snapshotProjects(entries){
 export function resolvePageCopy(entries,key){if(!Object.hasOwn(copyRegistry,key))throw new Error('Unknown website copy');return entries?.find(e=>e.kind==='page'&&e.payload.block===key)?.payload.body??copyRegistry[key].text;}
 
 export const imageFor=e=>e.asset?{src:e.asset.src||'/cms-media/'+e.asset.id+'/1920.webp',alt:e.asset.alt}:undefined;
+
+export function snapshotPageSections(entries,page){
+ return (entries??[]).filter(e=>e.kind==='page'&&isCustomSection(e.payload.block)&&e.payload.page===page&&e.payload.hidden!==true)
+ .sort((a,b)=>(Number(a.payload.order||100)-Number(b.payload.order||100))||a.slug.localeCompare(b.slug))
+ .map(e=>({id:e.slug,title:e.payload.title,body:e.payload.body}));
+}
