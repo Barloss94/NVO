@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {orderedPageBlocks,layoutKey,validLayout,validate} from '../../src/lib/cms/model.ts';
+import {validateWorkspace} from '../edge/test-workspace.mjs';
+import {makeDemoSnapshot} from '../edge/demo-publication.mjs';
+import {parseSnapshot,snapshotPageSections} from '../../src/lib/cms/publication.mjs';
+const page='Over NVO',block='section-over-nvo-11111111-1111-4111-8111-111111111111',order=layoutKey(page);
+const history={kind:'page',id:'page:'+block,status:'Goedgekeurd',payload:{page,block,title:'Onze geschiedenis',body:'Geschiedenis',order:'100'}};
+const layout={kind:'page',id:'page:'+order,status:'Goedgekeurd',payload:{page,block:order,title:'Volgorde paginaonderdelen',body:[block,'kwaliteit','kernwaarden'].join('\n')}};
+test('order validates, persists, and includes new sections without dropping existing sections',async()=>{
+ assert.deepEqual(validate('page',layout.payload),[]);
+ assert.equal(validLayout(page,'kwaliteit\nkwaliteit'),false);
+ assert.equal(validLayout(page,'onbekend'),false);
+ assert.equal(validLayout(page,'section-home-11111111-1111-4111-8111-111111111111'),false);
+ const drafts=validateWorkspace([history,layout]);
+ const snapshot=await makeDemoSnapshot({drafts,files:[],env:{}});
+ const entries=parseSnapshot(snapshot);
+ const ids=orderedPageBlocks(page,snapshotPageSections(entries,page).map(x=>x.id),entries.find(x=>x.slug===order).payload.body);
+ assert.deepEqual(ids.slice(0,3),[block,'kwaliteit','kernwaarden']);
+ assert.equal(ids.length,8);
+ assert.deepEqual(orderedPageBlocks(page,[],layout.payload.body).slice(0,2),['kwaliteit','kernwaarden']);
+ const privateOrder={...layout,status:'Concept'};
+ const next=await makeDemoSnapshot({drafts:[privateOrder,history],files:[],env:{}});
+ assert.equal(next.entries.some(e=>e.slug===order),false);
+});

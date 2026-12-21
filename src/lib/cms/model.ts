@@ -7,7 +7,31 @@ const image:Field={key:'asset',label:'Foto kiezen',type:'asset'};
 export const sectionPages=['Home','Diensten','Bouw & Infra','Mobiliteit & Evenementen','Over NVO','Projecten','Nieuws','Werken bij','Contact'];
 export const isCustomSection=(block:unknown):block is string=>typeof block==='string'&&/^section-[a-z0-9-]+-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(block);
 export function customSectionKey(page:string,id:string){return 'section-'+slug(page)+'-'+id;}
-export function validPageBlock(page:unknown,block:unknown){return typeof page==='string'&&typeof block==='string'&&(Object.hasOwn(copyRegistry,block)?copyRegistry[block].page===page:isCustomSection(block)&&sectionPages.includes(page)&&block===customSectionKey(page,block.slice(-36)));}
+// The introductory hero and global CTA are fixed; all body sections can be reordered.
+export const pageLayoutSections:Record<string,Record<string,string>>={
+ 'Home':{'diensten':'Onze diensten','kernwaarden':'Waar wij voor staan','projecten':'Uitgelichte projecten','kaart':'Projectenkaart'},
+ 'Diensten':{'sectoren':'Onze sectoren'},
+ 'Bouw & Infra':{'vraagstukken':'Mobiliteitsvraagstukken','werkwijze':'Werkwijze','faq':'Veelgestelde vragen','spoed':'Spoedinzet'},
+ 'Mobiliteit & Evenementen':{'vraagstukken':'Mobiliteitsvraagstukken','werkwijze':'Werkwijze','faq':'Veelgestelde vragen','spoed':'Spoedinzet'},
+ 'Over NVO':{'intro':'Wie wij zijn en wat wij doen','kernwaarden':'Onze kernwaarden','samenwerking':'Zelfstandig georganiseerd. Landelijk schaalbaar.','kwaliteit':'Kwaliteit & certificering','team':'De mensen achter NVO','video':'NVO in beeld – video','album':'Fotoalbum'},
+ 'Projecten':{'overzicht':'Projectenoverzicht en kaart'},
+ 'Nieuws':{'overzicht':'Nieuwsoverzicht'},
+ 'Werken bij':{'intro':'Werken bij NVO en opleiding','overzicht':'Vacatures'},
+ 'Contact':{'gegevens':'Bedrijfsgegevens en locatie'},
+};
+export const layoutKey=(page:string)=>'layout-'+slug(page);
+export const isPageLayout=(page:unknown,block:unknown)=>typeof page==='string'&&Object.hasOwn(pageLayoutSections,page)&&block===layoutKey(page);
+export const parseLayout=(body:unknown):string[]=>typeof body==='string'?body.split('\n').filter(Boolean):[];
+export function validLayout(page:string,body:unknown){
+ const ids=parseLayout(body);return ids.length>0&&ids.length<=600&&new Set(ids).size===ids.length&&ids.every(id=>Object.hasOwn(pageLayoutSections[page]??{},id)||isCustomSection(id)&&id===customSectionKey(page,id.slice(-36)));
+}
+export function orderedPageBlocks(page:string,custom:string[],body?:unknown){
+ const defaults=[...Object.keys(pageLayoutSections[page]??{}),...custom];
+ const allowed=new Set(defaults);
+ const chosen=validLayout(page,body)?parseLayout(body).filter(id=>allowed.has(id)):[];
+ return [...chosen,...defaults.filter(id=>!chosen.includes(id))];
+}
+export function validPageBlock(page:unknown,block:unknown){return typeof page==='string'&&typeof block==='string'&&(Object.hasOwn(copyRegistry,block)?copyRegistry[block].page===page:isPageLayout(page,block)||isCustomSection(block)&&sectionPages.includes(page)&&block===customSectionKey(page,block.slice(-36)));}
 const sector:Field={key:'sector',label:'Sector',type:'select',required:true,options:['Bouw & Infra','Mobiliteit & Evenementen']};
 export const sections = {
  album:{label:'Fotoalbums',fields:[title,{key:'description',label:'Omschrijving',type:'textarea'}]},
@@ -31,6 +55,7 @@ export function validate(kind:Kind, payload:Payload):string[]{
  }
  if(kind==='page'&&payload.block){const key=String(payload.block);if(!validPageBlock(payload.page,key))errors.push('Onbekend tekstonderdeel voor deze pagina.');else if(copyRegistry[key]?.kind==='meta'&&String(payload.body||'').length>300)errors.push('De SEO-tekst is te lang.');}
  if(kind==='page'){
+  if(isPageLayout(payload.page,payload.block)&&!validLayout(String(payload.page),payload.body))errors.push('Ongeldige volgorde van paginaonderdelen.');
   if(isCustomSection(payload.block)){if(payload.order&&(!/^\d{1,3}$/.test(String(payload.order))||Number(payload.order)<1))errors.push('Kies een volgorde tussen 1 en 999.');}
   else if(payload.order||payload.hidden===true)errors.push('Volgorde en verbergen zijn alleen beschikbaar voor nieuwe tekstsecties.');
  }
@@ -49,3 +74,4 @@ export function projectLocation(payload:Payload){
  const digits=precision==='Indicatief'?2:5;
  return {latitude:Number(lat.toFixed(digits)),longitude:Number(lon.toFixed(digits)),locationPrecision:precision==='Indicatief'?'indicatief' as const:'exact' as const};
 }
+

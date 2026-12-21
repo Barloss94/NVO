@@ -7,6 +7,7 @@ test('private website previews use actual layouts, safe text and private images'
  const asset='11111111-1111-4111-8111-111111111111';
  const drafts=[
   {id:'page:home-001',kind:'page',status:'Concept',payload:{page:'Home',block:'home-001',title:'Kop · Mobiliteit met zekerheid.',body:'Nieuwe conceptkop'}},
+  {id:'page:section-home-11111111-1111-4111-8111-111111111111',kind:'page',status:'Concept',payload:{page:'Home',block:'section-home-11111111-1111-4111-8111-111111111111',title:'Geschiedenis',body:'Test',order:'100'}},
   {id:'news:fixture',kind:'news',status:'Concept',payload:{title:'Privé nieuws',summary:'Nieuwsintro',category:'Bedrijfsnieuws',date:'2026-12-01',body:hostile,asset}},
   {id:'project:fixture',kind:'project',status:'Concept',payload:{title:'Projectconcept',summary:'Projectintro',sector:'Mobiliteit & Evenementen',region:'Haarlem',year:'2026',situation:'Situatieconcept',deployment:'Inzetconcept',result:'Resultaatconcept',services:'Dienst A\nDienst B',precision:'Niet tonen'}},
   {id:'legal:privacyverklaring',kind:'legal',status:'Concept',payload:{page:'Privacyverklaring',title:'Privédocument',body:'1. Conceptkop\n\n'+hostile}}
@@ -43,12 +44,17 @@ test('private website previews use actual layouts, safe text and private images'
  await expect.poll(async()=>Math.round((await iframe.boundingBox()).width)).toBeLessThanOrEqual(390);
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.getByRole('button',{name:'Volgorde aanpassen'}).click();
+ for(let i=0;i<4;i++)await page.getByRole('button',{name:'Geschiedenis omhoog',exact:true}).click();
+ await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();
+ await expect(frame.locator('main > [data-cms-section]').first()).toHaveAttribute('data-cms-section','section-home-11111111-1111-4111-8111-111111111111');
+ await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await page.getByRole('button',{name:'Nieuwe tekstsectie',exact:true}).click();
  await page.getByLabel('Titel').fill('Extra sectie');
  await page.locator('textarea').fill(hostile);
  await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();
- await expect(frame.locator('main section[id^="section-"] h2')).toHaveText('Extra sectie');
- await expect(frame.locator('main section[id^="section-"] p')).toHaveText(hostile);
+ await expect(frame.locator('main section[id^="section-"] h2').filter({hasText:'Extra sectie'})).toHaveText('Extra sectie');
+ await expect(frame.locator('main section[id^="section-"] p').filter({hasText:hostile})).toHaveText(hostile);
  await expect(frame.locator('img[src*="invalid.example"]')).toHaveCount(0);
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await page.getByRole('button',{name:'Nieuws',exact:true}).click();
