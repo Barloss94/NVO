@@ -77,3 +77,37 @@ test('private website previews use actual layouts, safe text and private images'
  expect(errors).toEqual([]);
  expect(external).toEqual([]);
 });
+
+test('CMS publication starts build, distinguishes queued from online, and retries current release',async({page})=>{
+ const release='11111111-1111-4111-8111-111111111111',old='22222222-2222-4222-8222-222222222222';
+ let current='',online=old,starts=0,retries=0;
+ const drafts=[{id:'page:home-001',kind:'page',status:'Goedgekeurd',payload:{page:'Home',block:'home-001',title:'Kop',body:'Test'}}];
+ const api='https://vihbxfezjfzjlklwpdtl.supabase.co/functions/v1/nvo-cms-test/';
+ await page.route('**/*',async route=>{
+  const url=route.request().url();
+  if(url.startsWith(api)){
+   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(url.endsWith('/login'))return route.fulfill({json:{ok:true,role:'demo-admin',testToken:'a'.repeat(64),version:1,drafts,media:[]},headers});
+   if(url.endsWith('/demo-releases'))return route.fulfill({json:{current,releases:current?[{id:current,entry_count:1,created_at:'2026-12-21T12:00:00Z'}]:[]},headers});
+   if(url.endsWith('/demo-publish')){starts++;current=release;return route.fulfill({json:{ok:true,id:release,dispatch:'started'},headers});}
+   if(url.endsWith('/demo-retry')){retries++;return route.fulfill({json:{ok:true,id:release,dispatch:'started'},headers});}
+   return route.fulfill({status:400,headers});
+  }
+  if(url.includes('/demo-release.json'))return route.fulfill({json:{id:online}});
+  if(!url.startsWith('http://127.0.0.1:4321/')&&/^https?:/.test(url))return route.abort();
+  return route.continue();
+ });
+ await page.goto('http://127.0.0.1:4321/NVO/beheer/');
+ await page.getByLabel('Wachtwoord').fill('browser-fixture');
+ await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+ page.on('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Proefversie publiceren'}).click();
+ await expect(page.getByText('Vrijgegeven, wacht op GitHub',{exact:false})).toBeVisible();
+ expect(starts).toBe(1);
+ await page.getByRole('button',{name:'Websitepublicatie opnieuw starten'}).click();
+ await expect.poll(()=>retries).toBe(1);
+ online=release;
+ await expect(page.getByText('De nieuwste proefversie staat online.',{exact:true})).toBeVisible({timeout:20000});
+ await expect(page.getByText('1 onderdelen · Online',{exact:false})).toBeVisible();
+});
