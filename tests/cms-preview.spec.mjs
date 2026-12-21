@@ -30,6 +30,7 @@ test('private website previews use actual layouts, safe text and private images'
  await page.getByLabel('Wachtwoord').fill('browser-fixture');
  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
  await page.getByRole('button',{name:'Websiteteksten',exact:true}).click();
+ await page.locator('#cms-page-order summary').filter({hasText:'Introductie'}).click();
  await page.getByRole('button',{name:/Kop · Mobiliteit met zekerheid/}).click();
  await page.locator('textarea').fill(hostile);
  await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();
@@ -44,7 +45,9 @@ test('private website previews use actual layouts, safe text and private images'
  await expect.poll(async()=>Math.round((await iframe.boundingBox()).width)).toBeLessThanOrEqual(390);
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
- await page.getByRole('button',{name:'Volgorde aanpassen'}).click();
+ await page.locator('textarea').fill('Nieuwe conceptkop');
+ await page.locator('#cms-page-order summary').filter({hasText:'Introductie'}).click();
+ await expect(page.locator('#cms-page-order')).toHaveCount(1);
  const handle=page.getByRole('button',{name:'Geschiedenis slepen of verplaatsen met pijltoetsen',exact:true});
  await handle.scrollIntoViewIfNeeded();
  const first=page.locator('[data-order-key="diensten"]');
@@ -75,6 +78,9 @@ test('private website previews use actual layouts, safe text and private images'
  await page.getByRole('button',{name:'Voorbeeld',exact:true}).click();
  await expect(frame.locator('main > [data-cms-section]').first()).toHaveAttribute('data-cms-section','section-home-11111111-1111-4111-8111-111111111111');
  await page.getByRole('button',{name:'Sluiten',exact:true}).click();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Geschiedenis',exact:true}).click();
+ await expect(page.getByLabel('Titel')).toHaveValue('Geschiedenis');
  await page.getByRole('button',{name:'Nieuwe tekstsectie',exact:true}).click();
  await page.getByLabel('Titel').fill('Extra sectie');
  await page.locator('textarea').fill(hostile);
