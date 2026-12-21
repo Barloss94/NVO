@@ -1,0 +1,76 @@
+---
+import Base from '../../layouts/Base.astro';
+import Logo from '../../components/Logo.astro';
+import {testPosts,testApps} from '../../lib/portal/navigation-test.mjs';
+const demo=import.meta.env.BASE_URL.replace(/\/$/,'')==='/NVO';
+const base=import.meta.env.BASE_URL.replace(/\/$/,'');
+---
+<Base title="NVO navigatietest" demo={true}>
+ <header class="bg-nvo-navy text-white"><div class="nvo-container flex gap-4 items-center justify-between py-4"><a href={base+'/'} aria-label="NVO home"><Logo variant="dark" class="w-36"/></a><span class="text-sm">Navigatietest</span></div></header>
+ <main id="main" class="nvo-container py-8 max-w-3xl grid gap-5">
+ {demo?<><div><h1 class="text-3xl md:text-4xl">Navigeer naar een proefpost</h1><p class="mt-2">Test op je telefoon of de juiste app en bestemming worden geopend. Dit zijn fictieve postlocaties, geen echte inzet. Je hoeft nergens heen te rijden.</p></div>
+ <section class="nvo-card grid gap-4">
+  <h2 class="text-xl">1. Kies een proefpost</h2>
+  <div class="grid sm:grid-cols-2 gap-3" role="group" aria-label="Proefposten">
+   {testPosts.map((p,i)=><button type="button" class="test-post text-left border border-nvo-steel rounded-lg p-4" aria-pressed={i===0?'true':'false'} data-post={p.id}><strong class="block">{p.label}</strong><span class="text-sm">{p.lat.toFixed(5)}, {p.lon.toFixed(5)}</span></button>)}
+  </div>
+  <div class="bg-nvo-navy text-white rounded-lg p-4 grid gap-1"><span class="text-sm">Gekozen bestemming</span><strong id="chosen-post">Proefpost A</strong><span id="coordinates" class="font-mono break-all">52.38095,4.63985</span></div>
+  <button type="button" class="nvo-button nvo-button--outline justify-self-start" id="copy-coordinates">Coördinaten kopiëren</button><p role="status" id="copy-result"></p>
+ </section>
+ <section class="nvo-card grid gap-3">
+  <h2 class="text-xl">2. Open een navigatieapp</h2>
+  <div id="fallback-message" hidden class="rounded-lg border border-nvo-teal p-3" role="status">Flitsmeister is niet rechtstreeks geopend. De proefpost blijft geselecteerd. Gebruik de standaard kaartapp of kopieer de coördinaten.</div>
+  {testApps.map(a=><div class="grid gap-1"><a id={'launch-'+a.id} data-app={a.id} class="nvo-button nvo-button--outline justify-start" href="#coordinates" rel="noreferrer">{a.label}</a><p class="text-sm">{a.note}</p></div>)}
+  <p class="text-sm">Flitsmeister: open alleen de knop voor jouw toestel. Als er geen app opent of de browser een melding toont, ga dan terug naar deze pagina. Controleer of de bestemming overeenkomt met de geselecteerde coördinaten.</p>
+ </section>
+ <section class="nvo-card grid gap-3">
+  <h2 class="text-xl">3. Voorkeur en resultaat</h2>
+  <label for="preferred-app">Voorkeursapp op dit toestel</label>
+  <select id="preferred-app" class="border rounded-lg p-3"><option value="">Nog geen voorkeur</option>{testApps.map(a=><option value={a.id}>{a.label}</option>)}</select>
+  <a id="open-preferred" hidden class="nvo-button nvo-button--primary" href="#coordinates" rel="noreferrer">Open voorkeursapp</a>
+  <p class="text-sm" id="preference-status" role="status">De keuze wordt alleen lokaal op dit toestel bewaard.</p>
+  <label for="test-result">Wat gebeurde er bij de laatste test?</label>
+  <select id="test-result" class="border rounded-lg p-3"><option value="">Selecteer resultaat</option><option>App opent en juiste bestemming verschijnt</option><option>App opent, maar bestemming ontbreekt of is onjuist</option><option>App opent niet</option><option>Browser biedt alternatief aan</option></select>
+  <button type="button" id="copy-report" class="nvo-button nvo-button--outline">Testresultaat kopiëren</button><p id="report-status" role="status" class="text-sm"></p>
+  <p class="text-sm">Plak het resultaat in onze chat. Deze pagina verzendt geen testresultaten en vraagt geen locatiegegevens op.</p>
+ </section></>:<p>Deze tijdelijke test is uitsluitend beschikbaar via de GitHub-proefwebsite.</p>}
+ </main>
+</Base>
+<script>
+ import {navigationLinks,testPosts,testApps} from '../../lib/portal/navigation-test.mjs';
+ function setup(){
+  const root=document.querySelector('#chosen-post');if(!root)return;
+  const page=new URL(location.href);
+  let post=testPosts.some(p=>p.id===page.searchParams.get('post'))?page.searchParams.get('post')!:'a';
+  let lastApp=page.searchParams.get('fallback')==='flitsmeister'?'fm-android':'';
+  const preferred=document.querySelector<HTMLSelectElement>('#preferred-app')!;
+  const preferredLink=document.querySelector<HTMLAnchorElement>('#open-preferred')!;
+  const coord=document.querySelector('#coordinates')!;
+  const fallback=document.querySelector<HTMLElement>('#fallback-message')!;
+  const result=document.querySelector<HTMLSelectElement>('#test-result')!;
+  const prefStatus=document.querySelector('#preference-status')!;
+  const key='nvo.navigation-test.preference';
+  fallback.hidden=page.searchParams.get('fallback')!=='flitsmeister';
+  try{const saved=localStorage.getItem(key);if(testApps.some(a=>a.id===saved))preferred.value=saved!;}catch{}
+  const refresh=()=>{
+   const p=testPosts.find(p=>p.id===post)!;const data=navigationLinks(p.id,location.href);root.textContent=p.label;coord.textContent=data.coordinates;
+   document.querySelectorAll<HTMLButtonElement>('[data-post]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.post===post)));
+   document.querySelectorAll<HTMLAnchorElement>('[data-app]').forEach(a=>{const id=a.dataset.app as keyof typeof data.urls;a.href=data.urls[id];});
+   const id=preferred.value as keyof typeof data.urls;preferredLink.hidden=!Object.hasOwn(data.urls,id);if(!preferredLink.hidden){preferredLink.href=data.urls[id];preferredLink.textContent='Open '+testApps.find(a=>a.id===id)!.label;}
+  };
+  document.querySelectorAll<HTMLButtonElement>('[data-post]').forEach(b=>b.addEventListener('click',()=>{post=b.dataset.post!;lastApp='';result.value='';fallback.hidden=true;refresh();}));
+  document.querySelectorAll<HTMLAnchorElement>('[data-app]').forEach(a=>a.addEventListener('click',()=>{lastApp=a.dataset.app!;result.value='';}));
+  preferredLink.addEventListener('click',()=>{lastApp=preferred.value;result.value='';});
+  preferred.addEventListener('change',()=>{try{if(preferred.value)localStorage.setItem(key,preferred.value);else localStorage.removeItem(key);prefStatus.textContent='Voorkeur lokaal opgeslagen.';}catch{prefStatus.textContent='Voorkeur alleen voor deze pagina ingesteld.';}refresh();});
+  const copy=async(text:string,target:string)=>{const status=document.querySelector(target)!;try{await navigator.clipboard.writeText(text);status.textContent='Gekopieerd.';}catch{status.textContent=text;}};
+  document.querySelector('#copy-coordinates')?.addEventListener('click',()=>void copy(coord.textContent||'','#copy-result'));
+  document.querySelector('#copy-report')?.addEventListener('click',()=>void copy('NVO navigatietest · '+(testApps.find(a=>a.id===lastApp)?.label||'App niet geselecteerd')+' · '+root.textContent+' ('+coord.textContent+') · '+(result.value||'Nog geen resultaat'),'#report-status'));
+  refresh();
+ }
+ document.addEventListener('astro:page-load',setup);
+</script>
+<style>
+ .test-post[aria-pressed="true"]{border:2px solid #008080;background:#e7f4f4;color:#142b3d}
+ [hidden]{display:none!important}
+ .nvo-button{white-space:normal;text-align:left}
+</style>
