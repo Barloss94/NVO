@@ -25,7 +25,7 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
   }
   if(req.headers.get('origin')!==origin)return reply(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
-  if(req.method!=='POST'||!['login','save','logout','media','upload','remove-media','demo-releases','demo-publish','demo-restore','demo-reset'].includes(operation))return reply(404,{error:'Niet gevonden.'});
+  if(req.method!=='POST'||!['login','session-status','resume','save','logout','media','upload','remove-media','demo-releases','demo-publish','demo-restore','demo-reset'].includes(operation))return reply(404,{error:'Niet gevonden.'});
   if(env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true')return reply(503,{error:'Testlogin gesloten.'});
   try{
    const db=database||makeDb({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY,fetcher});
@@ -67,6 +67,11 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
    const hash=sessionHash(token);
    const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at');
    if(!session||Date.parse(session.expires_at)<=clock()||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   if(operation==='session-status')return reply(200,{ok:true,role:'demo-admin',expiresAt:session.expires_at});
+   if(operation==='resume'){
+    const w=await workspace(session.user_id);if(!w)return reply(409,{error:'Testomgeving niet beschikbaar.'});
+    return reply(200,{ok:true,role:'demo-admin',...w,media:(await media(session.user_id)).map(publicMedia)});
+   }
    if(operation==='demo-releases'){
     const [live]=await db('nvo_cms_demo_live?select=release_id');const rows=await db('nvo_cms_demo_releases?user_id=eq.'+session.user_id+'&select=id,created_at,entry_count&order=created_at.desc&limit=20');return reply(200,{current:live?.release_id||null,releases:rows});
    }

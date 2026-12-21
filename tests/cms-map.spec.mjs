@@ -12,7 +12,7 @@ for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
    await page.route('https://vihbxfezjfzjlklwpdtl.supabase.co/functions/v1/nvo-cms-test/**',async route=>{
     const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-    if(route.request().url().endsWith('/login'))return route.fulfill({json:{ok:true,role:'demo-admin',testToken:'browser-fixture',version,drafts:[{id:'project:fixture',kind:'project',payload:{title:'Kaartproef',sector:'Bouw & Infra',region:'Noord-Holland',summary:'Test',situation:'Test',deployment:'Test',result:'Test',precision:'Alleen regio'},status:'Concept',demo:true}],media:[]},headers});
+    if(route.request().url().endsWith('/login'))return route.fulfill({json:{ok:true,role:'demo-admin',testToken:'a'.repeat(64),version,drafts:[{id:'project:fixture',kind:'project',payload:{title:'Kaartproef',sector:'Bouw & Infra',region:'Noord-Holland',summary:'Test',situation:'Test',deployment:'Test',result:'Test',precision:'Alleen regio'},status:'Concept',demo:true}],media:[]},headers});
     if(route.request().url().endsWith('/save')){saved=route.request().postDataJSON();return route.fulfill({json:{version:++version,drafts:saved.drafts},headers});}
     return route.fulfill({status:404,headers});
    });

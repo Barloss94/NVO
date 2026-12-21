@@ -3,12 +3,43 @@ import {company,phoneHref,websiteCopy} from '../lib/cms/public-content';
 import Logo from './Logo.astro';
 const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 const sectorCta=Astro.url.pathname.includes('/diensten/bouw-infra/')?websiteCopy("site-cta-bouw"):Astro.url.pathname.includes('/diensten/mobiliteit-evenementen/')?websiteCopy("site-cta-evenement"):websiteCopy("site-cta-algemeen");
+const cmsMode=base==='/NVO'?'demo':import.meta.env.NVO_CMS_ADMIN_BUILD==='true'?'live':null;
 const links=[['Home','/'],['Diensten','/diensten/'],['Over NVO','/over-nvo/'],['Projecten','/projecten/'],['Werken bij','/werken-bij/'],['Nieuws','/nieuws/'],['Contact','/contact/']];
 ---
-<header id="site-header" class:list={["site-header",{"home-header":Astro.url.pathname===base+"/"}]}><div class="nvo-container flex items-center justify-between gap-5 py-4"><a href={base+'/'} aria-label="NVO home"><Logo variant="dark" class="w-36" sizes="(max-width: 319px) 48vw, 144px"/></a><nav aria-label="Hoofdnavigatie" class="hidden lg:flex items-center gap-5">{links.map(([label,path])=><a href={base+path} aria-current={Astro.url.pathname===base+path?'page':path==='/contact/'&&Astro.url.pathname.startsWith(base+path)?'location':undefined}>{label}</a>)}</nav><a class="nvo-button nvo-button--primary header-cta" href={base+'/contact/project/'}>{sectorCta}</a><button id="menu-toggle" class="nvo-button nvo-button--outline" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>{base === '/NVO' && <p class="demo-notice">Voorbeeldwebsite · formulieren verzenden niets</p>}<nav id="mobile-menu" hidden aria-label="Mobiele navigatie" class="mobile-menu nvo-container">{links.map(([label,path])=><a class="block py-3 text-2xl" href={base+path}>{label}</a>)}<p class="rounded-xl border border-nvo-teal p-5">{websiteCopy("site-spoed-intro")} <a class="underline font-bold" href={phoneHref}>Bel direct {company.phone}.</a><span class="block mt-2 text-sm">{company.availability}</span></p><a class="block py-3" href={base+'/contact/project/' }>{sectorCta}</a></nav></header><nav class="mobile-actions lg:hidden" aria-label="Snelle acties"><a href={base+"/diensten/"}>Diensten</a><a href={base+"/projecten/"}>Projecten</a><a href={base+"/contact/project/"}>Project bespreken</a><a href={phoneHref} aria-label={'Bellen: NVO op '+company.phone}>Bellen</a></nav>
+<header id="site-header" data-cms-mode={cmsMode||undefined} class:list={["site-header",{"home-header":Astro.url.pathname===base+"/"}]}><div class="nvo-container flex items-center justify-between gap-5 py-4"><a href={base+'/'} aria-label="NVO home"><Logo variant="dark" class="w-36" sizes="(max-width: 319px) 48vw, 144px"/></a><nav aria-label="Hoofdnavigatie" class="hidden lg:flex items-center gap-5">{links.map(([label,path])=><a href={base+path} aria-current={Astro.url.pathname===base+path?'page':path==='/contact/'&&Astro.url.pathname.startsWith(base+path)?'location':undefined}>{label}</a>)}{cmsMode&&<><a data-cms-login href={base+'/beheer/'}>Inloggen</a><a data-cms-manage hidden href={base+'/beheer/'}>Beheer</a><button type="button" data-cms-logout hidden>Uitloggen</button></>}</nav><a class="nvo-button nvo-button--primary header-cta" href={base+'/contact/project/'}>{sectorCta}</a><button id="menu-toggle" class="nvo-button nvo-button--outline" aria-expanded="false" aria-controls="mobile-menu">Menu</button></div>{base === '/NVO' && <p class="demo-notice">Voorbeeldwebsite · formulieren verzenden niets</p>}<nav id="mobile-menu" hidden aria-label="Mobiele navigatie" class="mobile-menu nvo-container">{links.map(([label,path])=><a class="block py-3 text-2xl" href={base+path}>{label}</a>)}{cmsMode&&<><a class="block py-3 text-2xl" data-cms-login href={base+'/beheer/'}>Inloggen</a><a class="block py-3 text-2xl" data-cms-manage hidden href={base+'/beheer/'}>Beheer</a><button class="block py-3 text-2xl text-left" type="button" data-cms-logout hidden>Uitloggen</button></>}<p class="rounded-xl border border-nvo-teal p-5">{websiteCopy("site-spoed-intro")} <a class="underline font-bold" href={phoneHref}>Bel direct {company.phone}.</a><span class="block mt-2 text-sm">{company.availability}</span></p><a class="block py-3" href={base+'/contact/project/' }>{sectorCta}</a></nav></header><nav class="mobile-actions lg:hidden" aria-label="Snelle acties"><a href={base+"/diensten/"}>Diensten</a><a href={base+"/projecten/"}>Projecten</a><a href={base+"/contact/project/"}>Project bespreken</a><a href={phoneHref} aria-label={'Bellen: NVO op '+company.phone}>Bellen</a></nav>
 <script>
+import {getCmsToken,setCmsToken,subscribeCmsSession,cmsSessionRequest,logoutCms,type CmsMode} from '../lib/cms/browser-session';
+let statusCheck:AbortController|undefined;
+let expiryTimer:ReturnType<typeof setTimeout>|undefined;
+function syncCmsMenu(){
+ statusCheck?.abort();clearTimeout(expiryTimer);
+ const header=document.querySelector<HTMLElement>('#site-header');
+ const mode=header?.dataset.cmsMode as CmsMode|undefined;
+ if(!header||!mode)return;
+ const token=getCmsToken(mode);
+ const show=(authorized:boolean)=>{
+  header.querySelectorAll<HTMLElement>('[data-cms-login]').forEach(e=>e.hidden=authorized);
+  header.querySelectorAll<HTMLElement>('[data-cms-manage],[data-cms-logout]').forEach(e=>e.hidden=!authorized);
+ };
+ if(!token){show(false);return;}
+ const check=new AbortController();statusCheck=check;
+ void(async()=>{try{
+  const r=await cmsSessionRequest(mode,mode==='demo'?'session-status':'me',token,{method:mode==='demo'?'POST':'GET',signal:check.signal});
+  if(check.signal.aborted||getCmsToken(mode)!==token)return;
+  if(r.status===401||r.status===403){setCmsToken(mode,'');return;}
+  if(!r.ok){show(false);return;}
+  const d=await r.json();if(check.signal.aborted||getCmsToken(mode)!==token)return;
+  const authorized=mode==='demo'?d.role==='demo-admin':['editor','reviewer','admin'].includes(d.role);
+  show(authorized);
+  if(mode==='demo'&&authorized&&Number.isFinite(Date.parse(d.expiresAt)))expiryTimer=setTimeout(()=>{if(getCmsToken(mode)===token)setCmsToken(mode,'');},Math.max(0,Date.parse(d.expiresAt)-Date.now()));
+ }catch{if(!check.signal.aborted&&getCmsToken(mode)===token)show(false);}})();
+}
+subscribeCmsSession(syncCmsMenu);
 function setupNavigation(){
-const header=document.querySelector('#site-header');
+const header=document.querySelector<HTMLElement>('#site-header');
+const mode=header?.dataset.cmsMode as CmsMode|undefined;
+if(mode)header?.querySelectorAll<HTMLButtonElement>('[data-cms-logout]').forEach(button=>button.addEventListener('click',async()=>{if(!await logoutCms(mode))window.alert('Lokaal uitgelogd. De server kon de sessie niet direct beëindigen.');},{signal:controller.signal}));
+syncCmsMenu();
 const toggle=document.querySelector<HTMLButtonElement>('#menu-toggle');
 const menu=document.querySelector<HTMLElement>('#mobile-menu');
 function close(){if(menu&&toggle){menu.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='Menu';}}
@@ -17,8 +48,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu&&!menu.hidden)
 const sync=()=>header?.classList.toggle('scrolled',window.scrollY>30);sync();window.addEventListener('scroll',sync,{passive:true,signal:controller.signal});
 }
 let controller=new AbortController();document.addEventListener('astro:page-load',()=>{controller.abort();controller=new AbortController();setupNavigation()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncCmsMenu();});
 </script>
 <style>
+[data-cms-login][hidden],[data-cms-manage][hidden],[data-cms-logout][hidden]{display:none!important}
+[data-cms-logout]{font:inherit;color:inherit;cursor:pointer}
+[data-cms-login],[data-cms-manage]{white-space:nowrap}
 .site-header{position:sticky;top:0;z-index:40;background:#142b3d;color:white;transition:box-shadow .2s}
 .site-header.scrolled{box-shadow:0 4px 20px #0003}
 .mobile-menu:not([hidden]){min-height:calc(100dvh - 100px);padding-block:2rem}

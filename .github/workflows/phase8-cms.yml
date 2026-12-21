@@ -3,7 +3,7 @@ on:
   push:
     branches: [phase-8-cms]
   pull_request:
-    paths: ['cms/**','src/lib/cms/**','src/components/Cms*.tsx','src/pages/beheer/**','src/components/WorkMap.tsx','tests/cms-map.spec.mjs','tests/cms-preview.spec.mjs','scripts/build-cms-previews.mjs','.github/workflows/phase8-cms.yml','package.json','package-lock.json']
+    paths: ['cms/**','src/lib/cms/**','src/components/Cms*.tsx','src/pages/beheer/**','src/components/WorkMap.tsx','tests/cms-map.spec.mjs','tests/cms-preview.spec.mjs','tests/cms-navigation.spec.mjs','src/components/Navigation.astro','scripts/build-cms-previews.mjs','.github/workflows/phase8-cms.yml','package.json','package-lock.json']
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
         run: |
           NVO_PAGES_DEMO=true npm run preview -- --host 127.0.0.1 > /tmp/nvo-cms-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/NVO/beheer/ >/dev/null && break; sleep 1; done
-          npx playwright test tests/cms-map.spec.mjs tests/cms-preview.spec.mjs --reporter=list --workers=1 --trace=retain-on-failure
+          npx playwright test tests/cms-map.spec.mjs tests/cms-preview.spec.mjs tests/cms-navigation.spec.mjs --reporter=list --workers=1 --trace=retain-on-failure
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
