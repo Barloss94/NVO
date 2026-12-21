@@ -3,14 +3,16 @@ import {resolve,join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {parseSnapshot,amsterdamDate} from '../../src/lib/cms/publication.mjs';
+import {validMediaId} from '../../src/lib/cms/public-media.mjs';
 import {makeDb} from './access.mjs';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-export function publicSnapshot(manifest,now=new Date()){
+export function publicSnapshot(manifest,now=new Date(),mediaRelease){
  const parsed=parseSnapshot(manifest);const today=amsterdamDate(now);
  const visible=parsed.filter(e=>e.kind!=='news'||e.payload.date<=today);
- return {version:1,entries:visible.map(e=>({kind:e.kind,slug:e.slug,status:'approved',payload:e.payload,...(e.asset?{asset:{...e.asset,cleared:true}}:{})}))};
+ if(mediaRelease!==undefined&&!validMediaId(mediaRelease))throw Error('Invalid media release');
+ return {version:1,...(mediaRelease?{mediaRelease}:{}),entries:visible.map(e=>({kind:e.kind,slug:e.slug,status:'approved',payload:e.payload,...(e.asset?{asset:{...e.asset,cleared:true}}:{})}))};
 }
 export async function activate(root,id){
  if(!uuid.test(id))throw new Error('Invalid release ID');

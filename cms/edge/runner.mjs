@@ -1,4 +1,4 @@
-import {mkdtemp,writeFile,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {publicSnapshot,runBuild,digestTree} from '../server/release.mjs';
@@ -18,11 +18,14 @@ const {job}=await (await request('claim','POST')).json();
 if(!job){console.log('No queued release.');process.exit(0);}
 const dir=await mkdtemp(join(tmpdir(),'nvo-release-'));const artifact=join(dir,'site');
 try{
- const snapshot=publicSnapshot(job.manifest),file=join(dir,'snapshot.json');await writeFile(file,JSON.stringify(snapshot),{mode:0o600});await runBuild(file,artifact);
+ const snapshot=publicSnapshot(job.manifest,new Date(job.created_at),job.id),file=join(dir,'snapshot.json');await writeFile(file,JSON.stringify(snapshot),{mode:0o600});await runBuild(file,artifact);
  for(const id of new Set(snapshot.entries.filter(e=>e.asset).map(e=>e.asset.id))){
   const r=await request('asset/'+job.id+'/'+id);const data=Buffer.from(await r.arrayBuffer());
-  const variants=await optimizeImage(data),dest=join(artifact,'cms-media',id);await mkdir(dest,{recursive:true});
-  for(const image of variants)await writeFile(join(dest,image.requestedWidth+'.webp'),image.data);
+  const variants=await optimizeImage(data);
+  for(const image of variants){
+   const response=await fetch(endpoint+'stage/'+job.id+'/'+id+'/'+image.requestedWidth,{method:'POST',headers:{'X-NVO-OIDC':await identity(),'Content-Type':'image/webp'},body:image.data,redirect:'error'});
+   if(!response.ok)throw Error('Private derivative staging failed');
+  }
  }
  await rm(join(artifact,'beheer'),{recursive:true,force:true});await rm(join(artifact,'design-system'),{recursive:true,force:true});await rm(join(artifact,'design-system.html'),{force:true});
  const digest=await digestTree(artifact);

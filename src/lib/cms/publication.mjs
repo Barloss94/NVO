@@ -1,3 +1,4 @@
+import {publicMediaUrl,validMediaId} from './public-media.mjs';
 import {readFileSync} from 'node:fs';
 import {copyRegistry} from './copy-registry.ts';
 import {sections,validate,projectLocation} from './model.ts';
@@ -7,6 +8,7 @@ export const amsterdamDate=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{ti
 // Only a detached, immutable, reviewed snapshot is accepted. Never read drafts or connect to a DB in the public build.
 export function parseSnapshot(input){
  if(!input||input.version!==1||!Array.isArray(input.entries)||input.entries.length>10000)throw new Error('Invalid CMS snapshot');
+ if(input.mediaRelease!==undefined&&!validMediaId(input.mediaRelease))throw new Error('Invalid media release');
  const seen=new Set(), singleton=new Set();
  const entries=input.entries.map(entry=>{
   if(!entry||!supported.has(entry.kind)||!['approved','released'].includes(entry.status)||typeof entry.slug!=='string'||entry.slug.length>100||!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry.slug)||!entry.payload||typeof entry.payload!=='object'||Array.isArray(entry.payload))throw new Error('Unsupported or unapproved CMS entry');
@@ -17,7 +19,7 @@ export function parseSnapshot(input){
   if(['page','company','legal'].includes(entry.kind)){const key=entry.kind+':'+(p.block||p.page||'company');if(entry.kind==='page'&&p.block&&entry.slug!==p.block)throw new Error('Invalid page block slug');if(singleton.has(key))throw new Error('Duplicate CMS page');singleton.add(key);}
   const asset=p.asset?entry.asset:null;
   if(p.asset&&(!asset||asset.id!==p.asset||typeof asset.alt!=='string'||!asset.alt.trim()||asset.alt.length>500||asset.cleared!==true))throw new Error('Uncleared CMS image');
-  return Object.freeze({kind:entry.kind,slug:entry.slug,payload:Object.freeze(p),asset:asset?Object.freeze({id:asset.id,alt:asset.alt}):null});
+  return Object.freeze({kind:entry.kind,slug:entry.slug,payload:Object.freeze(p),asset:asset?Object.freeze({id:asset.id,alt:asset.alt,...(input.mediaRelease?{src:publicMediaUrl(input.mediaRelease,asset.id)}:{})}):null});
  });
  for(const e of entries)if(e.kind==='photo'&&!entries.some(a=>a.kind==='album'&&a.slug===e.payload.album))throw new Error('Photo album not approved');
  return entries;
@@ -36,9 +38,9 @@ export function snapshotJobs(entries,today=amsterdamDate()){
 }
 
 export function snapshotProjects(entries){
- return entries.filter(e=>e.kind==='project').map(e=>{const p=e.payload;const year=/^\d{4}$/.test(p.year||'')?Number(p.year):undefined;const location=projectLocation(p);return {id:e.slug,data:{title:p.title,summary:p.summary,sector:p.sector==='Bouw & Infra'?'bouw-infra':'mobiliteit-evenementen',region:p.precision==='Niet tonen'?undefined:p.region,year,services:(p.services||'').split(/[,\r\n]+/).map(x=>x.trim()).filter(Boolean),featured:p.featured===true,demo:false,showOnMap:!!location,...(location?{...location,locationName:p.locationName||p.region}:{}),image:e.asset?'cms-media/'+e.asset.id+'/1920.webp':undefined,imageAlt:e.asset?.alt},situation:p.situation,deployment:p.deployment,result:p.result};});
+ return entries.filter(e=>e.kind==='project').map(e=>{const p=e.payload;const year=/^\d{4}$/.test(p.year||'')?Number(p.year):undefined;const location=projectLocation(p);return {id:e.slug,data:{title:p.title,summary:p.summary,sector:p.sector==='Bouw & Infra'?'bouw-infra':'mobiliteit-evenementen',region:p.precision==='Niet tonen'?undefined:p.region,year,services:(p.services||'').split(/[,\r\n]+/).map(x=>x.trim()).filter(Boolean),featured:p.featured===true,demo:false,showOnMap:!!location,...(location?{...location,locationName:p.locationName||p.region}:{}),image:e.asset?(e.asset.src||'cms-media/'+e.asset.id+'/1920.webp'):undefined,imageAlt:e.asset?.alt},situation:p.situation,deployment:p.deployment,result:p.result};});
 }
 
 export function resolvePageCopy(entries,key){if(!Object.hasOwn(copyRegistry,key))throw new Error('Unknown website copy');return entries?.find(e=>e.kind==='page'&&e.payload.block===key)?.payload.body??copyRegistry[key].text;}
 
-export const imageFor=e=>e.asset?{src:'/cms-media/'+e.asset.id+'/1920.webp',alt:e.asset.alt}:undefined;
+export const imageFor=e=>e.asset?{src:e.asset.src||'/cms-media/'+e.asset.id+'/1920.webp',alt:e.asset.alt}:undefined;
