@@ -1,3 +1,4 @@
+import {jobImage,newsImage,projectImage} from '../../src/data/media.ts';
 import {copyRegistry} from '../../src/lib/cms/copy-registry.ts';
 import {legalDocuments} from '../../src/lib/cms/legal-registry.ts';
 import {sections} from '../../src/lib/cms/model.ts';
@@ -51,5 +52,18 @@ export function attachImportedPhotos(drafts,sourcePhotos,media){
   const source=sourcePhotos.find(x=>'photo:'+x.key===d.id)?.payload?.path;
   const m=media.find(x=>x.mime.startsWith('image/')&&typeof source==='string'&&x.path.replace(/\.[^.]+$/,'')===source.replace(/\.[^.]+$/,''));
   return m?{...d,payload:{...d.payload,asset:m.id}}:d;
+ });
+}
+
+// Existing website references, not guesses about which photo depicts a real project.
+export function attachImportedDetailImages(drafts,media){
+ return drafts.map(d=>{
+  if(!d.source||!d.demo||d.payload.asset)return d;
+  const key=d.id.slice(d.kind.length+1);
+  const path=d.kind==='news'?newsImage(key):d.kind==='vacancy'?jobImage(key):d.kind==='project'?projectImage(d.payload.sector==='Bouw & Infra'?'bouw-infra':'mobiliteit-evenementen'):null;
+  if(!path)return d;
+  const stem=(path.startsWith('images/')?path:'images/'+path).replace(/\.[^.]+$/,'');
+  const match=media.find(m=>m.mime.startsWith('image/')&&m.path.replace(/\.[^.]+$/,'')===stem);
+  return match?{...d,payload:{...d.payload,asset:match.id}}:d;
  });
 }

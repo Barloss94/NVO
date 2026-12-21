@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {copyRegistry} from './copy-registry.ts';
-import {sections,validate} from './model.ts';
+import {sections,validate,projectLocation} from './model.ts';
 const supported=new Set(Object.keys(sections));
 const dateString=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 export const amsterdamDate=(now=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
@@ -36,7 +36,7 @@ export function snapshotJobs(entries,today=amsterdamDate()){
 }
 
 export function snapshotProjects(entries){
- return entries.filter(e=>e.kind==='project').map(e=>{const p=e.payload;const year=/^\d{4}$/.test(p.year||'')?Number(p.year):undefined;return {id:e.slug,data:{title:p.title,summary:p.summary,sector:p.sector==='Bouw & Infra'?'bouw-infra':'mobiliteit-evenementen',region:p.region,year,services:(p.services||'').split(/[,\r\n]+/).map(x=>x.trim()).filter(Boolean),featured:p.featured===true,demo:false,showOnMap:false,image:e.asset?'cms-media/'+e.asset.id+'/1920.webp':undefined,imageAlt:e.asset?.alt},situation:p.situation,deployment:p.deployment,result:p.result};});
+ return entries.filter(e=>e.kind==='project').map(e=>{const p=e.payload;const year=/^\d{4}$/.test(p.year||'')?Number(p.year):undefined;const location=projectLocation(p);return {id:e.slug,data:{title:p.title,summary:p.summary,sector:p.sector==='Bouw & Infra'?'bouw-infra':'mobiliteit-evenementen',region:p.precision==='Niet tonen'?undefined:p.region,year,services:(p.services||'').split(/[,\r\n]+/).map(x=>x.trim()).filter(Boolean),featured:p.featured===true,demo:false,showOnMap:!!location,...(location?{...location,locationName:p.locationName||p.region}:{}),image:e.asset?'cms-media/'+e.asset.id+'/1920.webp':undefined,imageAlt:e.asset?.alt},situation:p.situation,deployment:p.deployment,result:p.result};});
 }
 
 export function resolvePageCopy(entries,key){if(!Object.hasOwn(copyRegistry,key))throw new Error('Unknown website copy');return entries?.find(e=>e.kind==='page'&&e.payload.block===key)?.payload.body??copyRegistry[key].text;}

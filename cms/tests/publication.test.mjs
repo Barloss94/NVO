@@ -16,3 +16,14 @@ test('fixed copy blocks override only their original location and reject unknown
  for(const e of [{...a,slug:'wrong'},{...a,payload:{...a.payload,page:'Nieuws'}},{...a,payload:{...a.payload,block:'not-defined'}}])assert.throws(()=>parseSnapshot({version:1,entries:[e]}));
  assert.throws(()=>parseSnapshot({version:1,entries:[a,{...a,slug:'home-other'}]}));
 });
+test('controlled project location: explicit selection, public precision and invalid coordinates',async()=>{
+ const {snapshotProjects}=await import('../../src/lib/cms/publication.mjs');
+ const payload={title:'Test',summary:'Test',sector:'Bouw & Infra',region:'Noord-Holland',situation:'A',deployment:'B',result:'C'};
+ const project=p=>({kind:'project',slug:'kaart-test',status:'approved',payload:{...payload,...p}});
+ const view=p=>snapshotProjects(parseSnapshot({version:1,entries:[project(p)]}))[0].data;
+ assert.equal(view({precision:'Alleen regio'}).showOnMap,false);
+ assert.equal(view({precision:'Niet tonen'}).region,undefined);
+ assert.equal(view({precision:'Indicatief',latitude:'52.387321',longitude:'4.646789'}).latitude,52.39);
+ assert.equal(view({precision:'Exact',latitude:'52.387321',longitude:'4.646789'}).longitude,4.64679);
+ for(const p of [{precision:'Exact'},{precision:'Exact',latitude:'100',longitude:'4.6'},{precision:'Exact',latitude:'Infinity',longitude:'4.6'},{precision:'Niet tonen',latitude:'52.3',longitude:'4.6'}])assert.throws(()=>view(p));
+});

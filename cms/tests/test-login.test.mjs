@@ -64,3 +64,11 @@ test('test upload accepts bounded valid static WebP only with isolated session a
  assert.ok(paths.at(-1).startsWith('https://example.test/storage/v1/object/nvo-cms-test-media/test/'+uid+'/'));
  assert.ok(calls.includes('nvo_cms_test_media'));assert.ok(!calls.some(p=>p.startsWith('nvo_cms_assets')));const h={'x-nvo-test-session':d.testToken};assert.equal((await handler(req({id:'invalid'},h,'remove-media'))).status,404);assert.equal((await handler(req({id:f.id},h,'remove-media'))).status,200);assert.equal((await handler(req({id:f.id},h,'media'))).status,404);
 });
+test('existing detail references link to existing private files without clearing demonstration status or replacing selections',async()=>{
+ const {attachImportedDetailImages}=await import('../edge/test-workspace.mjs');
+ const media=[{id:'one',mime:'image/jpeg',path:'images/bouw-infra/tijdelijke-verkeersmaatregelen-binnenstad.jpg'},{id:'two',mime:'image/jpeg',path:'images/team/nvo-verkeersregelaars-duo.jpg'}];
+ const records=[{id:'project:case',kind:'project',demo:true,source:true,payload:{sector:'Bouw & Infra'}},{id:'news:voorbereiding',kind:'news',demo:true,source:true,payload:{}},{id:'vacancy:beroepsverkeersregelaar',kind:'vacancy',demo:true,source:true,payload:{}},{id:'news:new',kind:'news',demo:false,source:true,payload:{}},{id:'news:voorbereiding2',kind:'news',demo:true,source:true,payload:{asset:'chosen'}}];
+ const mapped=attachImportedDetailImages(records,media);
+ assert.deepEqual(mapped.map(d=>d.payload.asset),['one','one','two',undefined,'chosen']);
+ assert.equal(mapped[0].demo,true);
+});
