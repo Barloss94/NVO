@@ -1,0 +1,83 @@
+name: NVO CMS release validation
+on:
+  push:
+    branches: [phase-8-cms]
+    paths: ['cms/edge/**','.github/workflows/nvo-cms-release.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  id-token: write
+  pages: read
+concurrency:
+  group: nvo-cms-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'Barloss94/NVO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phase-8-cms')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      release_id: ${{ steps.release.outputs.release_id }}
+      release_digest: ${{ steps.release.outputs.release_digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Verify the production destination
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          domain=$(gh api repos/Barloss94/NVO/pages --jq 'if .https_enforced and .build_type == "workflow" then .cname else "" end' || true)
+          if [ "$domain" = "nederlandseverkeersondersteuning.nl" ]; then
+            echo 'NVO_DESTINATION_VERIFIED=true' >> "$GITHUB_ENV"
+          fi
+      - name: Stage or restore an approved release
+        id: release
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            node cms/edge/runner.mjs
+          else
+            node cms/edge/runner.mjs --probe
+          fi
+      # An Actions artifact is deliberately produced ONLY after explicit CMS activation.
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.release.outputs.release_id != ''
+        with:
+          path: nvo-pages-release/
+      - name: Reset a release if packaging failed before deployment
+        if: failure() && steps.release.outputs.release_id != ''
+        env:
+          NVO_RELEASE_ID: ${{ steps.release.outputs.release_id }}
+          NVO_RELEASE_DIGEST: ${{ steps.release.outputs.release_digest }}
+        run: node cms/edge/runner.mjs --abort
+  deploy:
+    if: github.ref == 'refs/heads/main' && needs.validate.outputs.release_id != ''
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Deploy exact approved release
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Record confirmed deployment
+        if: success()
+        env:
+          NVO_RELEASE_ID: ${{ needs.validate.outputs.release_id }}
+          NVO_RELEASE_DIGEST: ${{ needs.validate.outputs.release_digest }}
+        run: node cms/edge/runner.mjs --confirm

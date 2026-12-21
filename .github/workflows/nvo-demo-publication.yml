@@ -1,0 +1,73 @@
+name: Publish approved NVO demonstration
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: read
+concurrency:
+  group: nvo-cms-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'Barloss94/NVO' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      release: ${{ steps.snapshot.outputs.release }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NVO_PAGES_DEMO: 'true'
+      NVO_SITE_MEDIA_REMOTE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check that the demonstration has no custom domain
+        id: destination
+        run: |
+          domain=$(gh api repos/Barloss94/NVO/pages --jq '.cname // ""')
+          if [ -z "$domain" ]; then echo 'allowed=true' >> "$GITHUB_OUTPUT"; fi
+      - if: steps.destination.outputs.allowed == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Retrieve approved public snapshot only
+        if: steps.destination.outputs.allowed == 'true'
+        id: snapshot
+        run: |
+          id=$(node scripts/fetch-demo-publication.mjs "$RUNNER_TEMP/demo.json")
+          old=$(curl -fsS --max-time 15 https://barloss94.github.io/NVO/demo-release.json | jq -r '.id' || true)
+          if [ "$id" != "$old" ] || [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ]; then
+            echo "release=$id" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and verify public demonstration
+        if: steps.snapshot.outputs.release != ''
+        env:
+          NVO_DEMO_CONTENT_SNAPSHOT: ${{ runner.temp }}/demo.json
+          DEMO_RELEASE: ${{ steps.snapshot.outputs.release }}
+        run: |
+          npm run check
+          npm run build
+          node scripts/prepare-pages-demo.mjs
+          node scripts/security-scan.mjs
+          test -f dist/beheer/voorbeelden/index.json
+          grep -q 'data-pages-demo="true"' dist/index.html
+          jq -n --arg id "$DEMO_RELEASE" '{id:$id}' > dist/demo-release.json
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.snapshot.outputs.release != ''
+        with:
+          path: dist/
+  deploy:
+    if: needs.prepare.outputs.release != ''
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

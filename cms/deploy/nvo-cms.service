@@ -1,0 +1,21 @@
+[Unit]
+Description=NVO CMS API
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=nvo-cms
+Group=nvo-cms
+WorkingDirectory=/opt/nvo
+EnvironmentFile=/etc/nvo/cms.env
+ExecStart=/usr/bin/node cms/server/index.mjs
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+MemoryMax=768M
+[Install]
+WantedBy=multi-user.target

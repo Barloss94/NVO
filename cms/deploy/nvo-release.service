@@ -1,0 +1,18 @@
+[Unit]
+Description=NVO gecontroleerde website-release
+After=network-online.target
+[Service]
+Type=oneshot
+User=nvo-cms
+Group=nvo-cms
+WorkingDirectory=/opt/nvo
+EnvironmentFile=/etc/nvo/cms.env
+ExecStart=/usr/bin/node cms/server/release.mjs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/nvo/public /opt/nvo/.astro /opt/nvo/node_modules/.astro /opt/nvo/node_modules/.vite
+UMask=0027
+MemoryMax=2G
+TimeoutStartSec=600

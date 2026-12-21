@@ -6,3 +6,7 @@ dist/
 
 # Generated optimized derivatives
 public/images/**/*.webp
+
+.nvo-release-*/
+.nvo-restore-*/
+nvo-pages-release/

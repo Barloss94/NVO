@@ -106,3 +106,7 @@ main img[src*="nvo-verkeersregelaars-duo"]{object-position:center 25%}
 /* The public example carries a small, explicit demo label, only on Pages. */
 html[data-pages-demo="true"] .nvo-home-intro{padding-top:8rem}
 @media(max-width:767px){html[data-pages-demo="true"] .nvo-home-intro{padding-top:7rem}}
+
+/* Footer links must reflow at 320px with WCAG user-defined text spacing. */
+.nvo-footer-grid > div,.nvo-footer-grid nav,.nvo-footer-grid a{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.nvo-footer-grid a{hyphens:auto}

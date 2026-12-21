@@ -1,0 +1,25 @@
+# HTTPS server block only; supply real TLS certificates before activating.
+server {
+    listen 443 ssl;
+    server_name beheer.nederlandseverkeersondersteuning.nl;
+    ssl_certificate /etc/letsencrypt/live/beheer.nederlandseverkeersondersteuning.nl/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/beheer.nederlandseverkeersondersteuning.nl/privkey.pem;
+    root /srv/nvo/admin;
+    add_header X-Frame-Options DENY always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Cache-Control "no-store" always;
+    location = / { return 302 /beheer/; }
+    location /api/cms/ {
+        client_max_body_size 26m;
+        proxy_set_header Host $host;
+        proxy_set_header X-NVO-Client-IP $remote_addr;
+        proxy_pass http://127.0.0.1:8788;
+        proxy_read_timeout 60s;
+    }
+    location /beheer/ { try_files $uri $uri/ =404; }
+    location /_astro/ { try_files $uri =404; }
+    location /images/branding/ { try_files $uri =404; }
+    location / { return 404; }
+}

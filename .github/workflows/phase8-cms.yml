@@ -1,0 +1,35 @@
+name: Phase 8 - CMS checks
+on:
+  push:
+    branches: [phase-8-cms]
+  pull_request:
+    paths: ['cms/**','src/lib/cms/**','src/components/Cms*.tsx','src/pages/beheer/**','src/components/WorkMap.tsx','tests/cms-map.spec.mjs','tests/cms-preview.spec.mjs','scripts/build-cms-previews.mjs','.github/workflows/phase8-cms.yml','package.json','package-lock.json']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node --test cms/tests/*.test.mjs
+      - run: npm run check
+      - run: node cms/tests/snapshot-build.mjs
+      - run: node cms/tests/artifact-build.mjs
+      - run: node cms/tests/demo-build.mjs
+      - run: NVO_PAGES_DEMO=true npm run build
+      - run: npm install --no-save --no-audit --no-fund @playwright/test@1.66.1
+      - run: npx playwright install --with-deps chromium
+      - name: Test CMS project location on desktop and mobile
+        run: |
+          NVO_PAGES_DEMO=true npm run preview -- --host 127.0.0.1 > /tmp/nvo-cms-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/NVO/beheer/ >/dev/null && break; sleep 1; done
+          npx playwright test tests/cms-map.spec.mjs tests/cms-preview.spec.mjs --reporter=list --workers=1 --trace=retain-on-failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cms-browser-test-results
+          path: test-results/
