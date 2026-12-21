@@ -107,6 +107,7 @@ test('CMS publication starts build, distinguishes queued from online, and retrie
  expect(starts).toBe(1);
  await page.getByRole('button',{name:'Websitepublicatie opnieuw starten'}).click();
  await expect.poll(()=>retries).toBe(1);
+ await expect(page.getByRole('button',{name:'Websitepublicatie opnieuw starten'})).toBeEnabled();
  online=release;
  await expect(page.getByText('De nieuwste proefversie staat online.',{exact:true})).toBeVisible({timeout:20000});
  await expect(page.getByText('1 onderdelen · Online',{exact:false})).toBeVisible();
