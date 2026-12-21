@@ -27,3 +27,13 @@ test('controlled project location: explicit selection, public precision and inva
  assert.equal(view({precision:'Exact',latitude:'52.387321',longitude:'4.646789'}).longitude,4.64679);
  for(const p of [{precision:'Exact'},{precision:'Exact',latitude:'100',longitude:'4.6'},{precision:'Exact',latitude:'Infinity',longitude:'4.6'},{precision:'Niet tonen',latitude:'52.3',longitude:'4.6'}])assert.throws(()=>view(p));
 });
+test('extra text sections are page-bound, separately published, ordered and hideable',async()=>{
+ const {snapshotPageSections}=await import('../../src/lib/cms/publication.mjs');
+ const {customSectionKey}=await import('../../src/lib/cms/model.ts');
+ const make=(id,order,hidden=false)=>{const block=customSectionKey('Over NVO',id);return {kind:'page',slug:block,status:'approved',payload:{page:'Over NVO',block,title:'Sectie '+order,body:'Tekst',order,hidden}};};
+ const a=make('11111111-1111-4111-8111-111111111111','200'),b=make('22222222-2222-4222-8222-222222222222','10'),c=make('33333333-3333-4333-8333-333333333333','30',true);
+ const entries=parseSnapshot({version:1,entries:[a,b,c]});
+ assert.deepEqual(snapshotPageSections(entries,'Over NVO').map(e=>e.title),['Sectie 10','Sectie 200']);
+ assert.deepEqual(snapshotPageSections(entries,'Home'),[]);
+ for(const payload of [{...a.payload,page:'Home'},{...a.payload,order:'0'},{...a.payload,order:'1000'},{...a.payload,title:''},{...a.payload,hidden:'true'}])assert.throws(()=>parseSnapshot({version:1,entries:[{...a,payload}]}));
+});

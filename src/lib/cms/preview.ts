@@ -1,6 +1,6 @@
 import {copyRegistry} from './copy-registry';
 import {legalParts} from './legal-registry';
-import type {Kind,Payload} from './model';
+import {isCustomSection,validPageBlock,type Kind,type Payload} from './model';
 export type PreviewRecord={id:string;kind:Kind;payload:Payload};
 export type PreviewPhoto={id:string;alt:string;src:string};
 export type PreviewTemplate={html:string;mode:string;route:string};
@@ -9,7 +9,8 @@ export const previewCompany={name:'Nederlandse Verkeersondersteuning B.V.',addre
 const marker=/NVO__(COPY|FIELD|COMPANY)__([a-zA-Z0-9-]+)__END/g;
 const fixtureImage='11111111-1111-4111-8111-111111111111';
 export function previewFile(index:PreviewIndex,kind:Kind,payload:Payload){
- const key=kind==='page'?index.copy[String(payload.block||'')]:index.detail[kind==='photo'?'album':kind==='legal'?payload.page==='Algemene voorwaarden'?'terms':'privacy':kind];
+ const pageKey=isCustomSection(payload.block)&&validPageBlock(payload.page,payload.block)?Object.keys(copyRegistry).find(k=>copyRegistry[k].page===payload.page&&copyRegistry[k].kind==='meta'&&index.copy[k]):undefined;
+ const key=kind==='page'?index.copy[pageKey??String(payload.block||'')]:index.detail[kind==='photo'?'album':kind==='legal'?payload.page==='Algemene voorwaarden'?'terms':'privacy':kind];
  if(!key||!/^(copy|detail|empty)-[a-z0-9-]+\.json$/.test(key))throw Error('Voor dit onderdeel is geen websitesjabloon beschikbaar.');
  return key;
 }
@@ -89,6 +90,16 @@ export function renderPreview({template,kind,payload,records,photos,album,origin
  }
  // Replace text markers in the original DOM; never evaluate markup supplied by a user.
  for(const node of nodes)if(!['STYLE','SCRIPT'].includes(node.parentElement?.tagName||''))node.data=replace(node.data);
+ if(kind==='page'){
+  const byBlock=new Map<string,Payload>();
+  for(const p of [...records.filter(r=>r.kind==='page').map(r=>r.payload),payload])if(p.page===payload.page&&isCustomSection(p.block)&&validPageBlock(p.page,p.block))byBlock.set(p.block,p);
+  for(const [key,p] of [...byBlock.entries()].filter(([,p])=>p.hidden!==true).sort(([ak,a],[bk,b])=>Number(a.order||100)-Number(b.order||100)||ak.localeCompare(bk))){
+   const section=el(doc,'section','nvo-section','');section.id=key;
+   const container=el(doc,'div','nvo-container',''),content=el(doc,'div','max-w-3xl','');
+   content.append(el(doc,'h2','',text(p.title,'Nieuwe tekstsectie')),el(doc,'p','mt-5 whitespace-pre-wrap',text(p.body)));
+   container.append(content);section.append(container);doc.querySelector('main')?.append(section);
+  }
+ }
  for(const d of doc.querySelectorAll('details'))d.setAttribute('open','');
  if(kind==='page'&&payload.block==='site-spoed-intro')doc.querySelector('#mobile-menu')?.removeAttribute('hidden');
  // The iframe has no script, navigation, same-origin or form permission. CSP is defense in depth.

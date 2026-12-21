@@ -4,6 +4,10 @@ const title: Field={key:'title',label:'Titel',required:true};
 const summary: Field={key:'summary',label:'Korte samenvatting',type:'textarea',required:true};
 const body: Field={key:'body',label:'Tekst',type:'textarea',required:true};
 const image:Field={key:'asset',label:'Foto kiezen',type:'asset'};
+export const sectionPages=['Home','Diensten','Bouw & Infra','Mobiliteit & Evenementen','Over NVO','Projecten','Nieuws','Werken bij','Contact'];
+export const isCustomSection=(block:unknown):block is string=>typeof block==='string'&&/^section-[a-z0-9-]+-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(block);
+export function customSectionKey(page:string,id:string){return 'section-'+slug(page)+'-'+id;}
+export function validPageBlock(page:unknown,block:unknown){return typeof page==='string'&&typeof block==='string'&&(Object.hasOwn(copyRegistry,block)?copyRegistry[block].page===page:isCustomSection(block)&&sectionPages.includes(page)&&block===customSectionKey(page,block.slice(-36)));}
 const sector:Field={key:'sector',label:'Sector',type:'select',required:true,options:['Bouw & Infra','Mobiliteit & Evenementen']};
 export const sections = {
  album:{label:'Fotoalbums',fields:[title,{key:'description',label:'Omschrijving',type:'textarea'}]},
@@ -11,7 +15,7 @@ export const sections = {
  news:{label:'Nieuws',fields:[title,image,summary,{key:'category',label:'Categorie',type:'select',required:true,options:['Bedrijfsnieuws','Bouw & Infra','Mobiliteit & Evenementen','Kennis & Veiligheid','Werken bij NVO']},{key:'date',label:'Publicatiedatum',type:'date',required:true},body]},
  vacancy:{label:'Vacatures',fields:[title,image,{key:'region',label:'Regio',required:true},{key:'hours',label:'Uren per week',required:true},summary,body,{key:'tasks',label:'Werkzaamheden',type:'textarea',required:true},{key:'requirements',label:'Functie-eisen',type:'textarea',required:true},{key:'terms',label:'Arbeidsvoorwaarden',type:'textarea'},{key:'expires',label:'Sluitingsdatum',type:'date'},{key:'closed',label:'Vacature gesloten',type:'checkbox'}]},
  project:{label:'Projecten',fields:[title,image,sector,{key:'region',label:'Regio',required:true},{key:'year',label:'Jaar',type:'number'},summary,{key:'situation',label:'Situatie',type:'textarea',required:true},{key:'deployment',label:'Inzet',type:'textarea',required:true},{key:'result',label:'Resultaat',type:'textarea',required:true},{key:'services',label:'Diensten',type:'textarea'},{key:'precision',label:'Locatieweergave',type:'select',options:['Alleen regio','Indicatief','Exact','Niet tonen']},{key:'locationName',label:'Plaats of gebied (optioneel)'},{key:'latitude',label:'Breedtegraad'},{key:'longitude',label:'Lengtegraad'},{key:'featured',label:'Uitgelicht op homepage',type:'checkbox'}]},
- page:{label:'Websiteteksten',fields:[{key:'page',label:'Pagina',type:'select',required:true,options:['Algemeen','Home','Diensten','Bouw & Infra','Mobiliteit & Evenementen','Over NVO','Projecten','Nieuws','Werken bij','Contact']},{key:'block',label:'Tekstonderdeel',readonly:true},title,body]},
+ page:{label:'Websiteteksten',fields:[{key:'page',label:'Pagina',type:'select',required:true,options:['Algemeen','Home','Diensten','Bouw & Infra','Mobiliteit & Evenementen','Over NVO','Projecten','Nieuws','Werken bij','Contact']},{key:'block',label:'Tekstonderdeel',readonly:true},title,body,{key:'order',label:'Volgorde (1–999)',type:'number'},{key:'hidden',label:'Sectie verbergen op website',type:'checkbox'}]},
  company:{label:'Bedrijfsgegevens',fields:[{key:'name',label:'Bedrijfsnaam',required:true},{key:'address',label:'Adres',required:true},{key:'kvk',label:'KVK-nummer',required:true},{key:'branch',label:'Vestigingsnummer'},{key:'phone',label:'Telefoon',required:true},{key:'email',label:'E-mail',required:true},{key:'availability',label:'Bereikbaarheid',type:'textarea',required:true}]},
  legal:{label:'Juridische teksten',fields:[{key:'page',label:'Document',type:'select',required:true,options:['Privacyverklaring','Algemene voorwaarden']},title,body]},
 } satisfies Record<string,{label:string;fields:Field[]}>;
@@ -25,7 +29,11 @@ export function validate(kind:Kind, payload:Payload):string[]{
   if(['Indicatief','Exact'].includes(String(payload.precision))&&!location)errors.push('Wijs een geldige locatie op de kaart aan.');
   if(!['Indicatief','Exact'].includes(String(payload.precision))&&(payload.latitude||payload.longitude))errors.push('Wis de kaartlocatie wanneer deze niet getoond mag worden.');
  }
- if(kind==='page'&&payload.block){const key=String(payload.block);if(!Object.hasOwn(copyRegistry,key)||copyRegistry[key].page!==payload.page)errors.push('Onbekend tekstonderdeel voor deze pagina.');else if(copyRegistry[key].kind==='meta'&&String(payload.body||'').length>300)errors.push('De SEO-tekst is te lang.');}
+ if(kind==='page'&&payload.block){const key=String(payload.block);if(!validPageBlock(payload.page,key))errors.push('Onbekend tekstonderdeel voor deze pagina.');else if(copyRegistry[key]?.kind==='meta'&&String(payload.body||'').length>300)errors.push('De SEO-tekst is te lang.');}
+ if(kind==='page'){
+  if(isCustomSection(payload.block)){if(payload.order&&(!/^\d{1,3}$/.test(String(payload.order))||Number(payload.order)<1))errors.push('Kies een volgorde tussen 1 en 999.');}
+  else if(payload.order||payload.hidden===true)errors.push('Volgorde en verbergen zijn alleen beschikbaar voor nieuwe tekstsecties.');
+ }
  return errors;
 }
 export function slug(title:string){return title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100).replace(/-$/,'');}

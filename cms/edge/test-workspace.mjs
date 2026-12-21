@@ -1,7 +1,7 @@
 import {jobImage,newsImage,projectImage} from '../../src/data/media.ts';
 import {copyRegistry} from '../../src/lib/cms/copy-registry.ts';
 import {legalDocuments} from '../../src/lib/cms/legal-registry.ts';
-import {sections} from '../../src/lib/cms/model.ts';
+import {sections,validPageBlock,isCustomSection,validate} from '../../src/lib/cms/model.ts';
 const text=v=>typeof v==='string'?v:'';
 const lines=v=>Array.isArray(v)?v.filter(x=>typeof x==='string').join('\n'):text(v);
 const projectField=(body,field)=>text(body).split('\n').map(l=>l.trim()).find(l=>l.startsWith('- **'+field+':**'))?.slice(('- **'+field+':**').length).trim()||'';
@@ -32,7 +32,9 @@ export function validateWorkspace(drafts,prior=[]){
   const payload={};for(const [k,v] of Object.entries(d.payload)){const f=fields.get(k);if(!f||(f.type==='checkbox'?typeof v!=='boolean':typeof v!=='string'||v.length>(f.type==='textarea'?25000:500)))throw new Error('Ongeldig veld.');payload[k]=v;}
   const old=prior.find(p=>p.id===d.id);
   if(old&&old.kind!==d.kind)throw new Error('Type wijzigen niet toegestaan.');
-  if(d.kind==='page'&&(!payload.block||!Object.hasOwn(copyRegistry,payload.block)||copyRegistry[payload.block].page!==payload.page||d.id!=='page:'+payload.block||old&&old.payload.block!==payload.block))throw new Error('Onbekend tekstonderdeel.');
+  if(d.kind==='page'&&(!payload.block||!validPageBlock(payload.page,payload.block)||d.id!=='page:'+payload.block||old&&old.payload.block!==payload.block))throw new Error('Onbekend tekstonderdeel.');
+  if(d.kind==='page'&&(!isCustomSection(payload.block)&&(payload.hidden===true||payload.order)||isCustomSection(payload.block)&&payload.order&&(!/^\d{1,3}$/.test(payload.order)||Number(payload.order)<1)))throw new Error('Ongeldige sectie-instellingen.');
+  if(d.kind==='page'&&isCustomSection(payload.block)&&d.status!=='Concept'&&validate(d.kind,payload).length)throw new Error('Vul de verplichte velden in.');
   // A demonstration label and imported provenance cannot be edited away.
   return {id:d.id,kind:d.kind,payload,status:d.status,demo:old?.demo===true||d.demo===true,source:old?.source===true};
  });
