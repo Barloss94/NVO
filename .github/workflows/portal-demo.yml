@@ -1,0 +1,18 @@
+name: Medewerkersportaal - documentroutes
+on:
+  pull_request:
+    paths: ['portal/**','src/lib/portal/**','src/components/PortalDemo.tsx','src/pages/medewerkersportaal/**','src/components/Navigation.astro','.github/workflows/portal-demo.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test portal/tests/*.test.mjs
+      - run: python3 -m py_compile portal/scanner/server.py
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check

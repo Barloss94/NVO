@@ -1,0 +1,9 @@
+---
+import Base from '../../layouts/Base.astro';
+import Navigation from '../../components/Navigation.astro';
+import PortalDemo from '../../components/PortalDemo';
+const demo=import.meta.env.BASE_URL.replace(/\/$/,'')==='/NVO';
+---
+<Base title="Medewerkersportaal" demo={true}>
+ <Navigation/><main id="main" class="pb-24 lg:pb-10">{demo?<PortalDemo client:load/>:<section class="nvo-container py-12"><h1>Medewerkersportaal</h1><p>Het productieportaal is nog niet geactiveerd.</p></section>}</main>
+</Base>
