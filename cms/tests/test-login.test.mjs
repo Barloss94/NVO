@@ -8,16 +8,16 @@ const uid='11111111-1111-4111-8111-111111111111';
 const env={SUPABASE_URL:'https://example.test',SUPABASE_ANON_KEY:'test'};
 const data={email:'info@nvo.academy',password:'fake-password'};
 const rows=[{kind:'news',key:'test',demo:true,payload:{title:'Fictief',summary:'Test',date:'2026-12-20',category:'Bedrijfsnieuws',body:'Test',sections:[{title:'Kop',body:'Tekst'}]}},{kind:'project',key:'case',demo:true,payload:{title:'Test',summary:'Test',sector:'bouw-infra',region:'Haarlem',body:'- **Situatie:** A\n- **Inzet:** B\n- **Resultaat (beoogd):** C'}}];
-function factory({member=false,limit=true,mediaRows=[]}={}){
+function factory({member=false,limit=true,mediaRows=[],clock=Date.now}={}){
  let w=null,s=null,uploads=[];const paths=[],calls=[];
  const database=async(path,o={})=>{calls.push(path);if(path.startsWith('rpc/'))return limit;if(path.startsWith('nvo_cms_members'))return member?[{user_id:uid}]:[];
  if(path.startsWith('nvo_cms_import_staging'))return path.includes('kind=eq.media-reference')?mediaRows:rows;
  if(path.startsWith('nvo_cms_demo_releases')||path.startsWith('nvo_cms_demo_live'))return [];
  if(path.startsWith('nvo_cms_test_media')){if(o.method==='POST'){uploads.push(JSON.parse(o.body));return null;}if(o.method==='DELETE'){uploads=uploads.filter(f=>!path.includes('id=eq.'+f.id));return null;}return uploads;}
  if(path.startsWith('nvo_cms_test_workspaces')){if(o.method==='POST'){w={version:1,drafts:JSON.parse(o.body).drafts};return null;}if(o.method==='PATCH'){const p=JSON.parse(o.body);w={version:p.version,drafts:p.drafts};return [w];}return w?[w]:[];}
- if(path.startsWith('nvo_cms_test_sessions')){if(o.method==='POST'){s=JSON.parse(o.body);return null;}if(o.method==='DELETE'){if(path.includes('token_hash'))s=null;return null;}return s&&path.includes(s.token_hash)?[s]:[];}
+ if(path.startsWith('nvo_cms_test_sessions')){if(o.method==='POST'){s=JSON.parse(o.body);return null;}if(o.method==='DELETE'){if(path.includes('token_hash'))s=null;return null;}if(o.method==='PATCH'&&s&&path.includes(s.token_hash)){s={...s,...JSON.parse(o.body)};return [s];}return s&&path.includes(s.token_hash)?[s]:[];}
  throw Error('Unexpected '+path);};
- const handler=makeTestLogin({env,database,fetcher:async(url)=>{paths.push(String(url));if(String(url).includes('/storage/v1/object/'))return new Response('test-photo',{headers:{'Content-Type':'image/jpeg'}});return Response.json({user:{id:uid,email:data.email},access_token:'secret',refresh_token:'secret'});}});
+ const handler=makeTestLogin({env,database,clock,fetcher:async(url)=>{paths.push(String(url));if(String(url).includes('/storage/v1/object/'))return new Response('test-photo',{headers:{'Content-Type':'image/jpeg'}});return Response.json({user:{id:uid,email:data.email},access_token:'secret',refresh_token:'secret'});}});
  return {handler,paths,calls};
 }
 test('test login password only, private seed, opaque test token and no Supabase Auth tokens',async()=>{
@@ -83,4 +83,13 @@ test('menu status and resume require a valid isolated session and never expose t
  assert.equal(paths.length,1); // No second password login or email.
  await handler(req({},h,'logout'));
  for(const op of ['session-status','resume'])assert.equal((await handler(req({},h,op))).status,401);
+});
+
+test('demo inactivity expires at 15 minutes; active sessions have an eight-hour absolute maximum',async()=>{
+ let now=Date.now();const {handler}=factory({clock:()=>now});
+ let d=await (await handler(req(data))).json();let h={'x-nvo-test-session':d.testToken};
+ now+=15*60*1000;assert.equal((await handler(req({},h,'session-status'))).status,401);
+ d=await (await handler(req(data))).json();h={'x-nvo-test-session':d.testToken};
+ const start=now;while(now-start<8*60*60*1000-60_000){now+=60_000;assert.equal((await handler(req({},h,'session-status'))).status,200);}
+ now=start+8*60*60*1000;assert.equal((await handler(req({},h,'resume'))).status,401);
 });
