@@ -19,6 +19,7 @@ for(const mobile of [false,true])test('CMS menu login, navigation, logout and re
  const open=async()=>{if(mobile&&!(await nav.isVisible()))await page.getByRole('button',{name:'Menu',exact:true}).click();};
  await page.goto(site);await open();
  await expect(nav.getByRole('link',{name:'Inloggen',exact:true})).toBeVisible();
+ await expect(nav.getByRole('link',{name:'Inloggen',exact:true})).toHaveCSS('border-top-style','solid');
  await expect(nav.getByRole('link',{name:'Beheer',exact:true})).toHaveCount(0);
  await nav.getByRole('link',{name:'Inloggen',exact:true}).click();
  await page.getByLabel('Wachtwoord').fill('browser-fixture');
@@ -36,6 +37,16 @@ for(const mobile of [false,true])test('CMS menu login, navigation, logout and re
  if(mobile&&await nav.isVisible())await page.getByRole('button',{name:'Sluiten',exact:true}).click();
  await page.getByLabel('Wachtwoord').fill('browser-fixture');await page.getByRole('button',{name:'Inloggen',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Websitebeheer',exact:true})).toBeVisible();
- expect(await page.evaluate(()=>[...Object.values(localStorage),...Object.values(sessionStorage),document.cookie].some(s=>s.includes('a'.repeat(64))))).toBe(false);
+ expect(await page.evaluate(()=>[...Object.values(localStorage),document.cookie].some(s=>s.includes('a'.repeat(64))))).toBe(false);
+ await page.reload();await expect(page.getByRole('heading',{name:'Websitebeheer',exact:true})).toBeVisible();
+ expect(logins).toBe(2);
+ await open();await expect(nav.getByRole('link',{name:'Beheer',exact:true})).toBeVisible();
+ await nav.getByRole('button',{name:'Uitloggen',exact:true}).click();
  await page.reload();await expect(page.getByLabel('Wachtwoord')).toBeVisible();
+ expect(await page.evaluate(()=>sessionStorage.getItem('nvo.cms.v2.demo'))).toBeNull();
+ await page.getByLabel('Wachtwoord').fill('browser-fixture');await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Websitebeheer',exact:true})).toBeVisible();
+ await page.evaluate(()=>{const key='nvo.cms.v2.demo',s=JSON.parse(sessionStorage.getItem(key));s.started=Date.now()-16*60_000;s.last=s.started;sessionStorage.setItem(key,JSON.stringify(s));});
+ await page.reload();await expect(page.getByLabel('Wachtwoord')).toBeVisible();
+ expect(await page.evaluate(()=>sessionStorage.getItem('nvo.cms.v2.demo'))).toBeNull();
 });

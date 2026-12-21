@@ -57,16 +57,20 @@ export function makeTestLogin({env,fetcher=fetch,database=null,clock=Date.now}){
     }
     if(!w)throw Error('Workspace unavailable');
     await db('nvo_cms_test_sessions?user_id=eq.'+user.id+'&expires_at=lt.'+encodeURIComponent(new Date(clock()).toISOString()),{method:'DELETE'});
-    const token=randomBytes(32).toString('hex');
-    await db('nvo_cms_test_sessions',{method:'POST',body:JSON.stringify({token_hash:sessionHash(token),user_id:user.id,expires_at:new Date(clock()+60*60*1000).toISOString()})});
+    const token=randomBytes(32).toString('hex'),now=clock();
+    await db('nvo_cms_test_sessions',{method:'POST',body:JSON.stringify({token_hash:sessionHash(token),user_id:user.id,last_seen:new Date(now).toISOString(),expires_at:new Date(now+8*60*60*1000).toISOString()})});
     // Auth tokens are discarded; this opaque token can access only the isolated test workspace.
     return reply(200,{ok:true,role:'demo-admin',testToken:token,...w,media:files.map(publicMedia)});
    }
    const token=req.headers.get('x-nvo-test-session')||'';
    if(!/^[a-f0-9]{64}$/.test(token))return reply(401,{error:'Log opnieuw in.'});
    const hash=sessionHash(token);
-   const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at');
-   if(!session||Date.parse(session.expires_at)<=clock()||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   const [session]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&select=user_id,expires_at,last_seen');
+   const now=clock(), seen=Date.parse(session?.last_seen), expires=Date.parse(session?.expires_at);
+   if(!session||!Number.isFinite(seen)||!Number.isFinite(expires)||seen>now||expires<=now||now-seen>=15*60*1000||!await isTestUser(session.user_id))return reply(401,{error:'Log opnieuw in.'});
+   // The update is conditional so a concurrent logout or expired session cannot be revived.
+   const [active]=await db('nvo_cms_test_sessions?token_hash=eq.'+hash+'&expires_at=gt.'+encodeURIComponent(new Date(now).toISOString())+'&last_seen=gt.'+encodeURIComponent(new Date(now-15*60*1000).toISOString())+'&select=user_id',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:new Date(now).toISOString()})});
+   if(!active)return reply(401,{error:'Log opnieuw in.'});
    if(operation==='session-status')return reply(200,{ok:true,role:'demo-admin',expiresAt:session.expires_at});
    if(operation==='resume'){
     const w=await workspace(session.user_id);if(!w)return reply(409,{error:'Testomgeving niet beschikbaar.'});
