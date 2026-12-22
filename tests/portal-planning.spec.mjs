@@ -33,12 +33,12 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await page.getByRole('button',{name:'Uitchecken',exact:true}).click();
  await expect(page.getByText('Uitgecheckt',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Coördinator',exact:true}).click();
- const arrival=page.locator('article').filter({hasText:'Inhuurmedewerker (naam nog onbekend)'});
+ const arrival=page.locator('section.nvo-card > article').filter({hasText:'Inhuurmedewerker (naam nog onbekend)'});
  await arrival.getByRole('button',{name:'Aankomsttijd registreren'}).click();
  await arrival.getByLabel('Volledige naam (fictief)').fill('Proefpersoon');
  await arrival.getByRole('button',{name:'Nu registreren'}).click();
  await expect(page.getByText('Proefpersoon',{exact:true})).toBeVisible();
- const internal=page.locator('article').filter({has:page.getByText('Oefenmedewerker 01',{exact:true})});
+ const internal=page.locator('section.nvo-card > article').filter({has:page.getByText('Oefenmedewerker 01',{exact:true})});
  await expect(internal.getByText('Uitgecheckt',{exact:true})).toBeVisible();
  await internal.getByRole('button',{name:'Eindtijd coördinator registreren'}).click();
  await internal.getByRole('button',{name:'Nu registreren'}).click();
