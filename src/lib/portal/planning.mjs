@@ -23,7 +23,7 @@ const meetingRecord=m=>({name:m.name.trim(),lat:m.lat,lon:m.lon,instruction:m.in
 // original synthetic sample only; other old shifts require manual completion.
 export function normalizePlanning(previous){
  const state=structuredClone(previous);
- state.external??=[];state.attendance??=[];state.attendanceLog??=[];
+ state.external??=[];state.attendance??=[];state.attendanceLog??=[];state.incidents??=[];
  for(const p of state.projects){if(!Object.hasOwn(p,'meeting'))p.meeting=p.id==='p1'&&p.name==='Proefevenement Haarlem'?initialPlanning().projects[0].meeting:null;}
  for(const s of state.shifts){
   s.coordinatorException=Boolean(s.coordinatorException||s.coordinator&&!s.postIds.length);
@@ -87,9 +87,18 @@ export function applyPlanning(state,command,serverNow=new Date()){
  check(command&&typeof command==='object','Ongeldige wijziging.');
  const s=normalizePlanning(state),{kind,actor,value:v}=command;
  check(['planner','coordinator','employee'].includes(actor)&&v&&typeof v==='object'&&id(v.id),'Ongeldige wijziging.');
- check(actor!=='employee'||kind==='check-in'||kind==='check-out','Geen bevoegdheid.');
+ check(actor!=='employee'||kind==='check-in'||kind==='check-out'||kind==='incident','Geen bevoegdheid.');
  const upsert=(list,record,limit)=>{const index=list.findIndex(x=>x.id===record.id);if(index>=0)list[index]=record;else{check(list.length<limit,'Maximum oefenitems bereikt.');list.push(record);}};
- if(['check-in','check-out','attendance','external','external-remove'].includes(kind)){
+ if(kind==='incident'){
+  const shift=lookup(s.shifts,v.shift);
+  const reporter=actor==='coordinator'?command.coordinator:command.employee;
+  check(['employee','coordinator'].includes(actor)&&member(reporter)&&shift?.status==='published'&&(shift.coordinator===reporter||s.assignments.some(a=>a.shift===shift.id&&a.employee===reporter)),'Geen toegang tot deze dienst.');
+  check(!s.incidents.some(i=>i.id===v.id)&&s.incidents.length<200,'Incident bestaat al of maximum bereikt.');
+  check(['veiligheid','verkeer','agressie','schade','overig'].includes(v.category)&&text(v.description,4000)&&v.description.trim()&&text(v.measures,2000)&&text(v.location,300)&&typeof v.followUp==='boolean','Controleer de incidentmelding.');
+  const occurred=localAttendanceTime(v.occurred);
+  check(Date.parse(occurred)<=new Date(serverNow).getTime(),'Incidenttijd ligt in de toekomst.');
+  s.incidents.push({id:v.id,shift:shift.id,project:shift.project,reporter,category:v.category,description:v.description.trim(),measures:v.measures.trim(),location:v.location.trim(),followUp:v.followUp,occurred,createdAt:new Date(serverNow).toISOString()});
+ }else if(['check-in','check-out','attendance','external','external-remove'].includes(kind)){
   const shift=lookup(s.shifts,v.shift);
   check(shift,'Dienst niet gevonden.');
   const at=new Date(serverNow).toISOString();
