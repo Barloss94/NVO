@@ -15,7 +15,7 @@ test('Flex, restricted flex, fixed, multiple and unassigned routes',()=>{
 test('Document routes reuse identifiers, uploads inherit context',()=>{
  assert.equal(documentsFor('flex','project').find(d=>d.id==='plan').id,documentsFor('flex','dienst').find(d=>d.id==='plan').id);
  assert.equal(uploadContext('dienst','flex').links.project,'Proefevenement Haarlem');
- assert.equal(uploadContext('incident','flex').review,true);
+ assert.throws(()=>uploadContext('incident','flex'));
 });
 test('Unconfigured scanner cannot release; digest mismatch fails closed',async()=>{
  assert.equal(await scanBytes({},new Uint8Array([1]),'abc'),'waiting');
