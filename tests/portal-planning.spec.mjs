@@ -38,11 +38,12 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await arrival.getByLabel('Volledige naam (fictief)').fill('Proefpersoon');
  await arrival.getByRole('button',{name:'Nu registreren'}).click();
  await expect(page.getByText('Proefpersoon',{exact:true})).toBeVisible();
- const internal=page.getByTestId('attendance-m1');
- await expect(internal.getByText('Uitgecheckt',{exact:true})).toBeVisible();
- await internal.getByRole('button',{name:'Eindtijd coördinator registreren'}).click();
- await internal.getByRole('button',{name:'Nu registreren'}).click();
- await expect(internal.getByRole('button',{name:'Eindtijd coördinator aanpassen'})).toBeVisible();
+ await expect(page.locator('[data-testid=attendance-status-m1]')).toHaveText('Uitgecheckt');
+ await page.locator('[data-testid=attendance-action-m1-recordedEnd]').click();
+ await page.locator('[data-testid=attendance-now-m1]').click();
+ await expect(page.locator('[data-testid=attendance-action-m1-recordedEnd]')).toHaveText('Eindtijd coördinator aanpassen');
+ expect(state.attendance.find(a=>a.person==='m1').checkOut).toBeTruthy();
+ expect(state.attendance.find(a=>a.person==='m1').recordedEnd).toBeTruthy();
  const row=page.locator('div.border.rounded-lg.p-3.grid.gap-2').filter({hasText:'Oefenmedewerker 02'});
  await row.getByRole('button',{name:'Posten toewijzen / aanpassen'}).click();
  await page.getByRole('checkbox',{name:'02 – Parkeerterrein'}).check();
