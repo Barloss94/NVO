@@ -1,4 +1,4 @@
-import {initialPlanning,applyPlanning} from '../../src/lib/portal/planning.mjs';
+import {initialPlanning,applyPlanning,normalizePlanning,instructionExport} from '../../src/lib/portal/planning.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session','Vary':'Origin'};
@@ -59,12 +59,15 @@ export function makeHandler(env,fetcher=fetch){
    const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
    if(!active)return json(401,{error:'Log opnieuw in.'});
    const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
-   if(operation==='planning'||operation==='planning-change'){
+   if(operation==='planning'||operation==='planning-change'||operation==='planning-export'){
     const path='nvo_portal_demo_planning?user_id=eq.'+user;
     const [row]=await db(path+'&select=version,state');
-    const version=row?.version??0,state=row?.state??initialPlanning();
+    const version=row?.version??0,state=normalizePlanning(row?.state??initialPlanning());
     if(operation==='planning')return json(200,{version,state});
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
+    if(operation==='planning-export'){
+     try{return json(200,{version,document:instructionExport(state,input)});}catch(e){return json(403,{error:e.message});}
+    }
     if(input?.version!==version)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});

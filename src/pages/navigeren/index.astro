@@ -1,0 +1,25 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Navigeer naar locatie" demo={true}>
+ <main class="nvo-container py-12 grid gap-4 max-w-xl">
+  <h1 class="text-3xl">Navigeer naar locatie</h1>
+  <p id="location-coordinates" role="status">Geen geldige locatie gevonden. Scan de QR-code opnieuw.</p>
+  <div id="location-links" hidden class="gap-3" style="display:none">
+   <a data-nav="google" class="nvo-button nvo-button--primary">Google Maps</a>
+   <a data-nav="waze" class="nvo-button nvo-button--outline">Waze</a>
+   <a data-nav="apple" class="nvo-button nvo-button--outline">Apple Kaarten</a>
+   <a data-nav="geo" class="nvo-button nvo-button--outline">Standaard kaartapp (Android)</a>
+   <button id="copy-coordinates" class="nvo-button nvo-button--outline">Coördinaten kopiëren</button>
+  </div>
+  <p class="text-sm">De QR-code bevat alleen locatiecoördinaten. Er worden geen persoonsgegevens of instructies getoond.</p>
+ </main>
+ <script>
+  import {linksForPost} from '../../lib/portal/planning.mjs';
+  const display=()=>{const text=document.getElementById('location-coordinates'),links=document.getElementById('location-links');if(!text||!links)return;
+   const raw=location.hash.slice(1);links.hidden=true;links.style.display='none';text.textContent='Geen geldige locatie gevonden. Scan de QR-code opnieuw.';
+   if(!/^-?\d{1,2}(\.\d{1,8})?,-?\d{1,3}(\.\d{1,8})?$/.test(raw))return;
+   const [lat,lon]=raw.split(',').map(Number);try{const urls=linksForPost({lat,lon});text.textContent=urls.coordinates;for(const key of ['google','waze','apple','geo'] as const){document.querySelector('[data-nav="'+key+'"]')?.setAttribute('href',urls[key]);}links.hidden=false;links.style.display='grid';const copy=document.getElementById('copy-coordinates');if(copy)copy.onclick=async()=>{try{await navigator.clipboard.writeText(urls.coordinates);copy.textContent='Coördinaten gekopieerd';}catch{copy.textContent='Selecteer de coördinaten hierboven';}};}catch{}};
+  display();document.addEventListener('astro:page-load',display);window.addEventListener('hashchange',display);
+ </script>
+</Base>
