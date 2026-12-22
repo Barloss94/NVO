@@ -71,7 +71,7 @@ export function makeHandler(env,fetcher=fetch){
     if(input?.version!==version)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});
-    let next;try{next=applyPlanning(state,input.command);}catch(e){return json(400,{error:e.message});}
+    let next;try{next=applyPlanning(state,input.command,now);}catch(e){return json(400,{error:e.message});}
     const data={version:version+1,state:next,updated_at:now.toISOString()};
     if(row){
      const rows=await db(path+'&version=eq.'+version,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});

@@ -125,3 +125,38 @@ test('PDF contains actual PDF bytes and link targets using the chosen coordinate
  assert.ok(output.startsWith('%PDF-'));assert.ok(output.includes('navigeren/#52.38932,4.65163'));
  assert.ok(output.includes('/Subtype /Image'));assert.ok(!output.includes('flitsmeister'));
 });
+
+test('employee check-in uses server clock and independent coordinator end time',()=>{
+ const at=new Date('2027-01-15T11:50:00Z'),end=new Date('2027-01-15T21:08:00Z');
+ const command={kind:'check-in',actor:'employee',employee:'m1',value:{id:'m1',shift:'s1',localTime:'2027-01-15T10:00'}};
+ assert.throws(()=>applyPlanning(initialPlanning(),{...command,employee:'m2'},at));
+ assert.throws(()=>applyPlanning(initialPlanning(),{...command,kind:'check-out'},at));
+ let s=applyPlanning(initialPlanning(),command,at);
+ assert.equal(s.attendance[0].checkIn,at.toISOString());
+ assert.throws(()=>applyPlanning(s,command,at));
+ s=applyPlanning(s,{...command,kind:'check-out'},end);
+ assert.throws(()=>applyPlanning(s,{...command,kind:'check-out'},end));
+ const ending={kind:'attendance',actor:'coordinator',coordinator:'m6',value:{id:'m1',shift:'s1',field:'recordedEnd',localTime:'2027-01-15T22:00'}};
+ assert.throws(()=>applyPlanning(s,{...ending,coordinator:'m5'},end));
+ s=applyPlanning(s,ending,end);
+ assert.equal(s.attendance[0].checkOut,end.toISOString());assert.equal(s.attendance[0].recordedEnd,'2027-01-15T21:00:00.000Z');
+ assert.throws(()=>applyPlanning(s,ending,end));
+ assert.throws(()=>go(s,'unassign',{id:'a1'}));
+ s=applyPlanning(s,{...ending,value:{...ending.value,localTime:'2027-01-15T22:02',reason:'Correctie oefening'}},end);
+ assert.equal(s.attendanceLog.at(-1).before.recordedEnd,'2027-01-15T21:00:00.000Z');
+ assert.equal(s.attendanceLog.at(-1).reason,'Correctie oefening');
+});
+test('external slot requires planner; coordinator must register a name and arrival before end',()=>{
+ const at=new Date('2027-01-15T21:00:00Z');
+ const slot={kind:'external',actor:'planner',value:{id:'ext1',shift:'s1',partner:'Proefpartner'}};
+ assert.throws(()=>applyPlanning(initialPlanning(),{...slot,actor:'coordinator'},at));
+ let s=applyPlanning(initialPlanning(),slot,at);
+ const cmd={kind:'attendance',actor:'coordinator',coordinator:'m6',value:{id:'ext1',shift:'s1',field:'recordedStart',localTime:'2027-01-15T12:00',name:'Fictieve medewerker'}};
+ assert.throws(()=>applyPlanning(s,{...cmd,value:{...cmd.value,name:''}},at));
+ assert.throws(()=>applyPlanning(s,{...cmd,value:{...cmd.value,field:'recordedEnd'}},at));
+ s=applyPlanning(s,cmd,at);
+ assert.equal(s.external[0].name,'Fictieve medewerker');
+ s=applyPlanning(s,{...cmd,value:{...cmd.value,field:'recordedEnd',now:true}},at);
+ assert.equal(s.attendance[0].recordedEnd,at.toISOString());
+ assert.throws(()=>applyPlanning(s,{kind:'external-remove',actor:'planner',value:slot.value},at));
+});

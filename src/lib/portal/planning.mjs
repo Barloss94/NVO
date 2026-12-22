@@ -5,6 +5,7 @@ export const initialPlanning=()=>({
  projects:[{id:'p1',name:'Proefevenement Haarlem',sector:'Mobiliteit & Evenementen',briefing:'Fictieve projectbriefing voor de demonstratie.',meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'}}],
  posts:[{id:'post1',project:'p1',name:'01 – Hoofdingang',zone:'noord',lat:52.38095,lon:4.63985,instruction:'Oefeninstructie hoofdingang. Geen echte verkeersinstructie.'},{id:'post2',project:'p1',name:'02 – Parkeerterrein',zone:'noord',lat:52.38932,lon:4.65163,instruction:'Oefeninstructie parkeerterrein.'},{id:'post3',project:'p1',name:'03 – Kruispunt',zone:'zuid',lat:52.3768,lon:4.6455,instruction:'Oefeninstructie kruispunt.'}],
  shifts:[{id:'s1',project:'p1',date:'2027-01-15',start:'12:00',end:'22:00',overnight:false,coordinator:'m6',coordinatorException:false,meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'},status:'published',briefing:'Fictieve dagbriefing.',postIds:['post1','post2','post3']}],
+ external:/** @type {{id:string,shift:string,partner:string,name:string}[]} */([]),attendance:/** @type {{shift:string,person:string,checkIn:string|null,checkOut:string|null,recordedStart:string|null,recordedEnd:string|null}[]} */([]),attendanceLog:[],
  assignments:[{id:'a1',shift:'s1',employee:'m1',mode:'fixed',postIds:['post1'],zone:''},{id:'a2',shift:'s1',employee:'m2',mode:'pending',postIds:[],zone:''},{id:'a3',shift:'s1',employee:'m3',mode:'flex',postIds:[],zone:''},{id:'a4',shift:'s1',employee:'m4',mode:'restricted',postIds:[],zone:'noord'}]
 });
 const check=(condition,message)=>{if(!condition)throw Error(message);};
@@ -22,6 +23,7 @@ const meetingRecord=m=>({name:m.name.trim(),lat:m.lat,lon:m.lon,instruction:m.in
 // original synthetic sample only; other old shifts require manual completion.
 export function normalizePlanning(previous){
  const state=structuredClone(previous);
+ state.external??=[];state.attendance??=[];state.attendanceLog??=[];
  for(const p of state.projects){if(!Object.hasOwn(p,'meeting'))p.meeting=p.id==='p1'&&p.name==='Proefevenement Haarlem'?initialPlanning().projects[0].meeting:null;}
  for(const s of state.shifts){
   s.coordinatorException=Boolean(s.coordinatorException||s.coordinator&&!s.postIds.length);
@@ -70,12 +72,71 @@ export function linksForPost(p){
  const coordinates=p.lat.toFixed(5)+','+p.lon.toFixed(5),q=encodeURIComponent(coordinates);
  return {coordinates,google:'https://www.google.com/maps/dir/?api=1&destination='+q+'&travelmode=driving',waze:'https://waze.com/ul?ll='+q+'&navigate=yes',apple:'https://maps.apple.com/directions?destination='+q+'&mode=driving',geo:'geo:'+coordinates};
 }
-export function applyPlanning(state,command){
+// The API supplies its server clock. Demo identities are intentionally simulated.
+export function attendanceFor(state,shift,person){
+ return state.attendance?.find(a=>a.shift===shift&&a.person===person)??null;
+}
+export function localAttendanceTime(value){
+ check(typeof value==='string'&&/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(value)&&date(value.slice(0,10))&&time(value.slice(11)),'Vul een geldige datum en tijd in.');
+ const base=Date.parse(value+':00Z'),fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const matches=[1,2].map(h=>new Date(base-h*3600000)).filter(d=>fmt.format(d).replace(' ','T')===value);
+ check(matches.length===1,'Deze tijd is door de zomertijdwisseling niet eenduidig. Kies een andere tijd.');
+ return matches[0].toISOString();
+}
+export function applyPlanning(state,command,serverNow=new Date()){
  check(command&&typeof command==='object','Ongeldige wijziging.');
  const s=normalizePlanning(state),{kind,actor,value:v}=command;
- check(['planner','coordinator'].includes(actor)&&v&&typeof v==='object'&&id(v.id),'Ongeldige wijziging.');
+ check(['planner','coordinator','employee'].includes(actor)&&v&&typeof v==='object'&&id(v.id),'Ongeldige wijziging.');
+ check(actor!=='employee'||kind==='check-in'||kind==='check-out','Geen bevoegdheid.');
  const upsert=(list,record,limit)=>{const index=list.findIndex(x=>x.id===record.id);if(index>=0)list[index]=record;else{check(list.length<limit,'Maximum oefenitems bereikt.');list.push(record);}};
- if(kind==='project'){
+ if(['check-in','check-out','attendance','external','external-remove'].includes(kind)){
+  const shift=lookup(s.shifts,v.shift);
+  check(shift,'Dienst niet gevonden.');
+  const at=new Date(serverNow).toISOString();
+  const coordinator=actor==='coordinator'&&!!shift.coordinator&&shift.coordinator===command.coordinator;
+  const supervisor=actor==='planner'||coordinator;
+  const log=(person,action,before,after,reason='')=>{
+   check(s.attendanceLog.length<1500,'Maximum aantal proefregistraties bereikt.');
+   s.attendanceLog.push({shift:shift.id,person,action,actor,identity:actor==='employee'?command.employee:actor==='coordinator'?command.coordinator:'planner',at,before,after,reason});
+  };
+  if(kind==='external'){
+   check(actor==='planner'&&string(v.partner)&&!member(v.id)&&!lookup(s.external,v.id),'Alleen de planner kan een fictieve inhuurplaats toevoegen.');
+   check(s.external.length<200,'Maximum aantal inhuurplaatsen bereikt.');
+   s.external.push({id:v.id,shift:shift.id,partner:v.partner.trim(),name:''});
+  }else if(kind==='external-remove'){
+   const slot=lookup(s.external,v.id);
+   check(actor==='planner'&&slot?.shift===shift.id&&!attendanceFor(s,shift.id,slot.id),'Inhuur met aanwezigheidsregistratie kan niet worden verwijderd.');
+   s.external=s.external.filter(x=>x.id!==v.id);
+  }else{
+   check(shift.status==='published','De dienst is nog niet vrijgegeven.');
+   const external=lookup(s.external,v.id);
+   const internal=member(v.id)&&(shift.coordinator===v.id||s.assignments.some(a=>a.shift===shift.id&&a.employee===v.id));
+   check(internal||external?.shift===shift.id,'Persoon is niet ingepland voor deze dienst.');
+   const oldName=external?.name;
+   const old=attendanceFor(s,shift.id,v.id),record={shift:shift.id,person:v.id,checkIn:null,checkOut:null,recordedStart:null,recordedEnd:null,...old};
+   if(kind==='check-in'||kind==='check-out'){
+    check(actor==='employee'&&internal&&command.employee===v.id,'Je kunt uitsluitend jezelf in- of uitchecken.');
+    if(kind==='check-in'){check(!record.checkIn,'Je bent al ingecheckt.');record.checkIn=at;}
+    else{check(record.checkIn&&!record.checkOut&&at>=record.checkIn,'Check eerst in; dubbel uitchecken is niet mogelijk.');record.checkOut=at;}
+   }else{
+    check(supervisor,'Geen toegang tot aanwezigheidsregistratie van deze dienst.');
+    check(['recordedStart','recordedEnd','checkIn','checkOut'].includes(v.field),'Ongeldige tijdregistratie.');
+    check(external?['recordedStart','recordedEnd'].includes(v.field):v.field!=='recordedStart','Ongeldige registratie voor dit type medewerker.');
+    check(!external||string(v.name),'Vul de volledige naam van de fictieve inhuurmedewerker in.');
+    const correcting=!!record[v.field]||v.field==='checkIn'||v.field==='checkOut'||!!external?.name&&external.name!==v.name?.trim();
+    check(!correcting||string(v.reason,300),'Geef een reden voor de correctie.');
+    check(v.reason===undefined||v.reason===''||string(v.reason,300),'Ongeldige reden.');
+    const when=v.now===true?at:localAttendanceTime(v.localTime);
+    check(when<=at,'Een daadwerkelijke tijd kan niet in de toekomst liggen.');
+    record[v.field]=when;
+    if(external)external.name=v.name.trim();
+   }
+   check(!record.checkOut||record.checkIn&&record.checkOut>=record.checkIn,'Uitchecktijd ligt vóór de check-in.');
+   check(!record.recordedEnd||!external||record.recordedStart&&record.recordedEnd>=record.recordedStart,'Registreer eerst de aankomst; eindtijd ligt niet vóór aankomst.');
+   log(v.id,kind==='attendance'?v.field:kind,old?{...old,...(external?{name:oldName}:{})}:null,{...record,...(external?{name:external.name}:{})},typeof v.reason==='string'&&v.reason.length<=300?v.reason:'');
+   s.attendance=s.attendance.filter(a=>a.shift!==shift.id||a.person!==v.id);s.attendance.push(record);
+  }
+ }else if(kind==='project'){
   check(actor==='planner'&&string(v.name)&&['Bouw & Infra','Mobiliteit & Evenementen'].includes(v.sector)&&text(v.briefing)&&(!v.meeting||validMeeting(v.meeting)),'Controleer projectgegevens en standaardmeldlocatie.');
   upsert(s.projects,{id:v.id,name:v.name.trim(),sector:v.sector,briefing:v.briefing,meeting:v.meeting?meetingRecord(v.meeting):null},20);
  }else if(kind==='post'){
@@ -87,6 +148,7 @@ export function applyPlanning(state,command){
   check(actor==='planner'&&lookup(s.projects,v.project)&&date(v.date)&&time(v.start)&&time(v.end)&&v.start!==v.end&&typeof v.overnight==='boolean'&&(v.overnight?v.end<v.start:v.end>v.start)&&(v.coordinator===''||member(v.coordinator))&&text(v.briefing)&&validMeeting(v.meeting)&&Array.isArray(v.postIds)&&unique(v.postIds)&&v.postIds.every(p=>lookup(s.posts,p)?.project===v.project),'Controleer dienst, tijden, meldlocatie en meldinstructies.');
   check(!v.coordinator||v.postIds.length>0||v.coordinatorException===true,'Vink de uitzondering aan voor een coördinator zonder posten.');
   const old=lookup(s.shifts,v.id);check(!old||old.project===v.project,'Een dienst kan niet naar een ander project worden verplaatst.');
+  check(!old||old.coordinator===v.coordinator||!attendanceFor(s,old.id,old.coordinator),'Coördinator met registratie kan niet worden vervangen.');
   check(s.assignments.filter(a=>a.shift===v.id).every(a=>assignmentFits(s,v,a)),'Pas eerst bestaande toewijzingen aan.');
   upsert(s.shifts,{id:v.id,project:v.project,date:v.date,start:v.start,end:v.end,overnight:v.overnight,coordinator:v.coordinator,coordinatorException:!!v.coordinator&&!v.postIds.length&&v.coordinatorException===true,meeting:meetingRecord(v.meeting),status:old?.status??'draft',briefing:v.briefing,postIds:[...v.postIds]},100);
  }else if(kind==='publish'){
@@ -104,10 +166,11 @@ export function applyPlanning(state,command){
   if(actor==='coordinator')check(shift.status==='published'&&!!shift.coordinator&&shift.coordinator===command.coordinator&&old&&(old.mode==='pending'&&v.mode==='fixed'||old.mode==='fixed'&&v.mode==='fixed'||old.mode==='flex'&&v.mode==='flex'||old.mode==='restricted'&&v.mode==='restricted'&&old.zone===v.zone),'Coördinator mag uitsluitend posten binnen eigen vrijgegeven dienst toewijzen.');
   upsert(s.assignments,{id:v.id,shift:v.shift,employee:v.employee,mode:v.mode,postIds:[...v.postIds],zone:v.mode==='restricted'?v.zone:''},500);
  }else if(kind==='unassign'){
-  check(actor==='planner'&&lookup(s.assignments,v.id),'Inzet niet gevonden.');s.assignments=s.assignments.filter(a=>a.id!==v.id);
+  const a=lookup(s.assignments,v.id);check(actor==='planner'&&a,'Inzet niet gevonden.');check(!attendanceFor(s,a.shift,a.employee),'Inzet met aanwezigheidsregistratie kan niet worden verwijderd.');s.assignments=s.assignments.filter(a=>a.id!==v.id);
  }else throw Error('Onbekende wijziging.');
  if(kind==='post')check(s.assignments.filter(a=>lookup(s.shifts,a.shift)?.postIds.includes(v.id)).every(a=>assignmentFits(s,lookup(s.shifts,a.shift),a)), 'Pas eerst de bestaande posttoewijzingen aan.');
  assertNoConflicts(s);
+ check(new TextEncoder().encode(JSON.stringify(s)).length<=475000,'De oefenplanning is vol.');
  return s;
 }
 
