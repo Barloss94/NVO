@@ -1,3 +1,5 @@
+import {listDemoIdentities,demoIdentitiesEnabled} from './demo-identities.mjs';
+import {issueDemoIdentity,verifyDemoIdentity} from './demo-identity-session.mjs';
 import {initialPlanning,applyPlanning,normalizePlanning,instructionExport} from '../../src/lib/portal/planning.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
@@ -59,6 +61,18 @@ export function makeHandler(env,fetcher=fetch){
    const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
    if(!active)return json(401,{error:'Log opnieuw in.'});
    const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
+   if(['demo-identities','demo-identity-switch','demo-identity-verify'].includes(operation)){
+    if(!demoIdentitiesEnabled(env))return json(404,{error:'Niet gevonden.'});
+    if(operation==='demo-identities')return json(200,{identities:listDemoIdentities(env)});
+    let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,2048)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}
+    if(operation==='demo-identity-verify'){
+     const identity=await verifyDemoIdentity(env,digest,input?.token,+now);
+     return identity?json(200,{identity}):json(401,{error:'Ongeldige identiteitssessie.'});
+    }
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-identity:'+user,p_limit:120,p_seconds:3600})});
+    if(allowed!==true)return json(429,{error:'Te veel aanvragen.'});
+    try{return json(200,{token:await issueDemoIdentity(env,digest,input?.id,+now),expiresAt:+now+900000});}catch{return json(400,{error:'Identiteit niet beschikbaar.'});}
+   }
    if(operation==='planning'||operation==='planning-change'||operation==='planning-export'){
     const path='nvo_portal_demo_planning?user_id=eq.'+user;
     const [row]=await db(path+'&select=version,state');
