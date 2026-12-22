@@ -67,8 +67,9 @@ const localTime=(value:string)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europ
 type Save=(kind:string,value:Record<string,unknown>)=>Promise<boolean>;
 function AttendanceReminders({state,employee}:{state:State;employee:string}){
  const [now,setNow]=useState(Date.now);
- useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),15000);return ()=>window.clearInterval(timer);},[]);
- const due=shiftReminders(state,employee).filter(r=>Date.parse(r.at)<=now&&now-Date.parse(r.at)<86400000);
+ useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),60000);return ()=>window.clearInterval(timer);},[]);
+ const current=Math.max(now,Date.now());
+ const due=shiftReminders(state,employee).filter(r=>Date.parse(r.at)<=current&&current-Date.parse(r.at)<86400000);
  const latest=due.filter(r=>!due.some(other=>other.shift===r.shift&&other.kind==='check-in-late'&&r.kind==='check-in-before'));
  if(!latest.length)return null;
  return <section className="nvo-card grid gap-2" aria-live="polite"><h3 className="font-bold">Aanwezigheidsherinneringen</h3>{latest.map(r=><p key={r.key}>{state.projects.find(p=>p.id===state.shifts.find(s=>s.id===r.shift)?.project)?.name}: {r.kind==='check-in-before'?'Je dienst begint binnenkort. Vergeet niet in te checken.':r.kind==='check-in-late'?'Je dienst is begonnen. Check in.':'Je dienst is afgelopen. Check uit.'}</p>)}</section>;
