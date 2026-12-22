@@ -7,7 +7,6 @@ export const routes = {
   project:{label:'Mijn project',type:'Projectdocument',scope:'project',review:true},
   dienst:{label:'Mijn dienst',type:'Dienstregistratie',scope:'dienst',review:false},
   post:{label:'Mijn post',type:'Postregistratie',scope:'post',review:false},
-  incident:{label:'Incidentmelding',type:'Incidentdocument',scope:'incident',review:true},
   afdeling:{label:'Afdelingsbeheer',type:'Afdelingsdocument',scope:'afdeling',review:true},
   personeel:{label:'Personeelsbeheer',type:'Personeelsdocument',scope:'medewerker',review:true},
   documenten:{label:'Documentbeheer',type:'Bedrijfsdocument',scope:'bedrijf',review:true}
@@ -18,16 +17,15 @@ export function allowedPosts(plan){
 export function uploadContext(route,plan,post=''){
  if(!Object.hasOwn(routes,route)||!plans.includes(plan))throw Error('Ongeldige route of inzet.');
  const r=routes[route];
- if(['project','dienst','post','incident'].includes(route)&&plan==='niet-ingepland')throw Error('Geen projectinzet.');
+ if(['project','dienst','post'].includes(route)&&plan==='niet-ingepland')throw Error('Geen projectinzet.');
  if(route==='post'&&!allowedPosts(plan).some(p=>p.id===post))throw Error('Kies een toegewezen post.');
  if(route!=='post'&&post)throw Error('Ongeldige postkoppeling.');
  const links={medewerker:'Oefenmedewerker 01'};
- if(['project','dienst','post','incident'].includes(route))links.project='Proefevenement Haarlem';
- if(['dienst','post','incident'].includes(route))links.dienst='Oefendienst 12:00–22:00';
+ if(['project','dienst','post'].includes(route))links.project='Proefevenement Haarlem';
+ if(['dienst','post'].includes(route))links.dienst='Oefendienst 12:00–22:00';
  if(route==='post')links.post=post;
  if(route==='afdeling')links.afdeling='Mobiliteit & Evenementen';
  if(route==='documenten')links.bedrijf='NVO';
- if(route==='incident')links.incident='Oefenincident';
  return {route,type:r.type,scope:r.scope,review:r.review,links};
 }
 const baseDocs=[
