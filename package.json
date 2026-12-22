@@ -21,7 +21,7 @@
     "gsap": "^3.13.0",
     "jspdf": "4.2.1",
     "lucide-react": "^0.468.0",
-    "maplibre-gl": "^5.0.0",
+    "maplibre-gl": "^6.23.0",
     "nodemailer": "10.6.8",
     "pmtiles": "^4.3.0",
     "qrcode": "1.5.4",
