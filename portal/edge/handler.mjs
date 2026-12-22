@@ -86,6 +86,7 @@ export function makeHandler(env,fetcher=fetch){
    if(operation==='list')return json(200,{items:await db(queryUploads+'&select='+fields+'&order=created_at.desc&limit=100'),scanner:env.NVO_PORTAL_SCAN_MODE==='scanner'});
    if(operation!=='upload')return json(404,{error:'Niet gevonden.'});
    const route=url.searchParams.get('route'),plan=url.searchParams.get('plan'),post=url.searchParams.get('post')||'';
+   if(route==='incident')return json(400,{error:'Gebruik het incidentformulier bij je dienst.'});
    const context=uploadContext(route,plan,post);
    const name=(url.searchParams.get('name')||'').trim();
    if(!name||name.length>120||/[\x00-\x1f\/\\]/.test(name))return json(400,{error:'Ongeldige bestandsnaam.'});
