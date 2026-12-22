@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {initialPlanning,applyPlanning} from '../src/lib/portal/planning.mjs';
+import {initialPlanning,applyPlanning,instructionExport} from '../src/lib/portal/planning.mjs';
 for(const width of [390,1440])test('Planning roles, post assignment and navigation '+width,async({page})=>{
  await page.setViewportSize({width,height:900});
  let state=initialPlanning(),version=0,authorized=false;
@@ -15,6 +15,7 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
   if(!authorized||route.request().headers()['x-nvo-test-session']!==token)return route.fulfill({status:401,headers,json:{error:'Log opnieuw in.'}});
   const op=route.request().url().split('/').at(-1);
   if(op==='list')return route.fulfill({headers,json:{items:[],scanner:false}});
+  if(op==='planning-export'){return route.fulfill({headers,json:{version,document:instructionExport(state,route.request().postDataJSON())}});}
   if(op==='planning-change'){const data=route.request().postDataJSON();if(data.version!==version)return route.fulfill({status:409,headers,json:{error:'Versie gewijzigd'}});state=applyPlanning(state,data.command);version++;}
   return route.fulfill({headers,json:{state,version}});
  });
@@ -29,6 +30,10 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await page.getByRole('checkbox',{name:'02 – Parkeerterrein'}).check();
  await page.getByRole('button',{name:'Toewijzing opslaan'}).click();
  await expect(page.getByText('Planning opgeslagen in de afgeschermde proefomgeving.')).toBeVisible();
+ await page.getByText('Instructies downloaden (PDF)',{exact:true}).click();
+ await expect(page.getByLabel('Welke instructie?').locator('option[value="dienst"]')).toHaveCount(0);
+ await page.getByLabel('Welke instructie?').selectOption('post');
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'PDF downloaden'}).click();const downloaded=await downloading;expect(downloaded.suggestedFilename()).toMatch(/NVO-post-v/);
  await page.getByRole('button',{name:'Medewerker',exact:true}).click();
  await page.getByLabel('Oefenmedewerker').selectOption('m2');
  await expect(page.getByRole('heading',{name:'02 – Parkeerterrein'})).toBeVisible();
@@ -42,4 +47,24 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await expect(page.getByRole('heading',{name:'Dienstbezetting'})).toBeVisible();
  await expect(page.getByText('Vaste / meerdere posten · 02 – Parkeerterrein')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.getByRole('button',{name:'Diensten',exact:true}).click();
+ await page.getByRole('button',{name:'Nieuwe dienst',exact:true}).click();
+ await page.getByLabel('Datum',{exact:true}).fill('2027-01-19');
+ await expect(page.getByLabel('Coördinator (optioneel)')).toHaveCount(0);
+ await page.getByLabel('Meldinstructies',{exact:true}).fill('');
+ await expect(page.getByRole('button',{name:'Dienst opslaan'})).toBeDisabled();
+ await page.getByLabel('Meldinstructies',{exact:true}).fill('Melden bij het proefverzamelpunt.');
+ await page.getByRole('button',{name:'Dienst opslaan'}).click();
+ await page.getByRole('button',{name:'Medewerker inplannen'}).click();
+ await page.getByLabel('Medewerker',{exact:true}).selectOption('m5');
+ await expect(page.getByLabel('Type inzet')).toHaveValue('central');
+ await page.getByRole('button',{name:'Toewijzing opslaan'}).click();
+ await page.getByRole('button',{name:'Dienst vrijgeven'}).click();
+ await expect(page.getByText('Planning opgeslagen in de afgeschermde proefomgeving.')).toBeVisible();
+ await page.getByRole('button',{name:'Medewerker',exact:true}).click();
+ await page.getByLabel('Oefenmedewerker').selectOption('m5');
+ await expect(page.getByRole('link',{name:'Navigeer naar meldlocatie'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Navigeer naar post'})).toHaveCount(0);
+ await expect(page.getByText(/Coördinator:/)).toHaveCount(0);
+ await expect(page.getByText('Dagbriefing',{exact:true})).toHaveCount(0);
 });

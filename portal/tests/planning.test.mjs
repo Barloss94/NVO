@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialPlanning,applyPlanning,employeeView,postScope,linksForPost} from '../../src/lib/portal/planning.mjs';
+import {initialPlanning,applyPlanning,employeeView,postScope,linksForPost,normalizePlanning} from '../../src/lib/portal/planning.mjs';
 const go=(state,kind,value,actor='planner',coordinator='m6')=>applyPlanning(state,{kind,value,actor,coordinator});
 test('planner creates draft project, post and shift with deferred assignment then releases it',()=>{
  let s=go(initialPlanning(),'project',{id:'p2',name:'Proefbouw',sector:'Bouw & Infra',briefing:'Oefenproject'});
  s=go(s,'post',{id:'p4',project:'p2',name:'Post A',zone:'noord',lat:52.3,lon:4.7,instruction:'Oefenpost'});
- s=go(s,'shift',{id:'s2',project:'p2',date:'2027-01-16',start:'22:00',end:'06:00',overnight:true,coordinator:'m6',briefing:'Oefendienst',postIds:['p4']});
+ s=go(s,'shift',{id:'s2',project:'p2',date:'2027-01-16',start:'22:00',end:'06:00',overnight:true,coordinator:'m6',meeting:{name:'Meldpunt',lat:52.3,lon:4.7,instruction:'Meld je hier.'},briefing:'Oefendienst',postIds:['p4']});
  s=go(s,'assignment',{id:'a5',shift:'s2',employee:'m5',mode:'pending',postIds:[],zone:''});
  assert.equal(employeeView(s,'m5').length,0);
  s=go(s,'publish',{id:'s2'});
@@ -69,4 +69,59 @@ test('planning API requires existing demo session, persists per user and rejects
 test('overlapping shifts including overnight cannot double-book a coordinator',()=>{
  const s=initialPlanning();
  assert.throws(()=>go(s,'shift',{...s.shifts[0],id:'another',start:'21:00',end:'02:00',overnight:true}));
+});
+test('central duty needs meeting and instruction, but no post or coordinator',()=>{
+ const base=initialPlanning(),meeting={name:'Testlocatie',lat:52.4,lon:4.8,instruction:'Melden bij het testpunt.'};
+ const v={id:'central1',project:'p1',date:'2027-01-18',start:'08:00',end:'16:00',overnight:false,coordinator:'',briefing:'',postIds:[],meeting};
+ assert.throws(()=>go(base,'shift',{...v,meeting:null}));
+ assert.throws(()=>go(base,'shift',{...v,meeting:{...meeting,instruction:'  '}}));
+ assert.throws(()=>go(base,'shift',{...v,coordinator:'m6'}));
+ let s=go(base,'shift',v);
+ s=go(s,'assignment',{id:'central-a',shift:v.id,employee:'m5',mode:'central',postIds:[],zone:''});
+ assert.throws(()=>go(s,'assignment',{id:'pending-a',shift:v.id,employee:'m4',mode:'pending',postIds:[],zone:''}));
+ s=go(s,'publish',{id:v.id});
+ const view=employeeView(s,'m5')[0];
+ assert.equal(view.shift.coordinator,'');
+ assert.equal(view.shift.meeting.name,'Testlocatie');
+ assert.equal(view.posts.length,0);
+ assert.ok(!view.documents.some(d=>d.id==='shift-'+v.id));
+ assert.doesNotThrow(()=>go(s,'shift',{...v,coordinator:'m6',coordinatorException:true}));
+ assert.doesNotThrow(()=>go(s,'shift',{...v,id:'central2',date:'2027-01-19'}));
+});
+test('existing free-form shifts require explicit meeting before publication, seed survives',()=>{
+ let s=initialPlanning();delete s.shifts[0].meeting;
+ const v={...s.shifts[0],id:'legacy',date:'2027-01-20'};
+ s.shifts.push(v);
+ s=normalizePlanning(s);
+ assert.equal(s.shifts[0].status,'published');
+ assert.equal(s.shifts[1].status,'draft');
+ assert.throws(()=>go(s,'publish',{id:'legacy'}));
+});
+test('deferred assignment needs coordinator; ordinary posts do not',()=>{
+ const s=initialPlanning();
+ const v={...s.shifts[0],id:'optional-coord',date:'2027-01-20',coordinator:''};
+ let next=go(s,'shift',v);
+ assert.throws(()=>go(next,'assignment',{id:'pending',shift:v.id,employee:'m5',mode:'pending',postIds:[],zone:''}));
+ next=go(next,'assignment',{id:'fixed',shift:v.id,employee:'m5',mode:'fixed',postIds:['post1'],zone:''});
+ assert.equal(next.assignments.at(-1).mode,'fixed');
+});
+import {instructionExport} from '../../src/lib/portal/planning.mjs';
+test('export scope: planner project/duty/package; coordinator own post and flex only',()=>{
+ const s=initialPlanning(),base={actor:'planner',shiftId:'s1',projectId:'p1'};
+ for(const kind of ['project','dienst','pakket'])assert.ok(instructionExport(s,{...base,kind}).blocks.length);
+ const co={...base,actor:'coordinator',coordinator:'m6'};
+ for(const kind of ['project','dienst','pakket'])assert.throws(()=>instructionExport(s,{...co,kind}));
+ const post=instructionExport(s,{...co,kind:'post',postId:'post2'});
+ assert.equal(post.blocks.length,1);assert.equal(post.blocks[0].location.name,'02 – Parkeerterrein');assert.ok(!JSON.stringify(post).includes('Oefenmedewerker'));
+ assert.equal(instructionExport(s,{...co,kind:'flex'}).blocks.length,3);
+ assert.throws(()=>instructionExport(s,{...co,kind:'flex',coordinator:'m1'}));
+ assert.throws(()=>instructionExport(s,{...co,kind:'post',postId:'wrong'}));
+});
+test('PDF contains actual PDF bytes and link targets using the chosen coordinates',async()=>{
+ const {makeInstructionPdf}=await import('../../src/lib/portal/instruction-pdf.mjs');
+ const document=instructionExport(initialPlanning(),{actor:'planner',kind:'pakket',shiftId:'s1'});
+ const pdf=await makeInstructionPdf({version:1,document},'https://barloss94.github.io/NVO/navigeren/');
+ const output=pdf.output();
+ assert.ok(output.startsWith('%PDF-'));assert.ok(output.includes('navigeren/#52.38932,4.65163'));
+ assert.ok(output.includes('/Subtype /Image'));assert.ok(!output.includes('flitsmeister'));
 });
