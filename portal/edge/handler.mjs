@@ -1,3 +1,4 @@
+import {initialPlanning,applyPlanning} from '../../src/lib/portal/planning.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session','Vary':'Origin'};
@@ -58,6 +59,25 @@ export function makeHandler(env,fetcher=fetch){
    const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
    if(!active)return json(401,{error:'Log opnieuw in.'});
    const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
+   if(operation==='planning'||operation==='planning-change'){
+    const path='nvo_portal_demo_planning?user_id=eq.'+user;
+    const [row]=await db(path+'&select=version,state');
+    const version=row?.version??0,state=row?.state??initialPlanning();
+    if(operation==='planning')return json(200,{version,state});
+    let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
+    if(input?.version!==version)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
+    if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});
+    let next;try{next=applyPlanning(state,input.command);}catch(e){return json(400,{error:e.message});}
+    const data={version:version+1,state:next,updated_at:now.toISOString()};
+    if(row){
+     const rows=await db(path+'&version=eq.'+version,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});
+     if(!rows.length)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
+    }else{
+     try{await db('nvo_portal_demo_planning',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({...data,user_id:user})});}catch{return json(409,{error:'Planning kon niet worden opgeslagen. Vernieuw de planning.'});}
+    }
+    return json(200,{version:version+1,state:next});
+   }
    const fields='id,created_at,route,plan,post,name,bytes,context,scan_status,reviewed';
    const queryUploads='nvo_portal_demo_uploads?user_id=eq.'+user;
    if(operation==='list')return json(200,{items:await db(queryUploads+'&select='+fields+'&order=created_at.desc&limit=100'),scanner:env.NVO_PORTAL_SCAN_MODE==='scanner'});
