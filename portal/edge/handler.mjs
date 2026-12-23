@@ -63,16 +63,18 @@ export function makeHandler(env,fetcher=fetch){
    const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
    if(!active)return json(401,{error:'Log opnieuw in.'});
    const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
+   const identityEnabled=async id=>{if(!/^(admin|planner|coordinator-[12]|employee-[1-6])$/.test(id||''))return false;const rows=await db('nvo_portal_demo_identities?id=eq.'+id+'&enabled=eq.true&select=id');return rows.length===1;};
    if(['demo-identities','demo-identity-switch','demo-identity-verify'].includes(operation)){
     if(!demoIdentitiesEnabled(env))return json(404,{error:'Niet gevonden.'});
-    if(operation==='demo-identities')return json(200,{identities:listDemoIdentities(env)});
+    if(operation==='demo-identities'){const rows=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role');return json(200,{identities:listDemoIdentities(env).filter(i=>rows.some(r=>r.id===i.id&&r.role===i.role))});}
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,2048)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}
     if(operation==='demo-identity-verify'){
      const identity=await verifyDemoIdentity(env,digest,input?.token,+now);
-     return identity?json(200,{identity}):json(401,{error:'Ongeldige identiteitssessie.'});
+     return identity&&await identityEnabled(identity.id)?json(200,{identity}):json(401,{error:'Ongeldige identiteitssessie.'});
     }
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-identity:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel aanvragen.'});
+    if(!await identityEnabled(input?.id))return json(403,{error:'Identiteit niet actief.'});
     try{return json(200,{token:await issueDemoIdentity(env,digest,input?.id,+now),expiresAt:+now+900000});}catch{return json(400,{error:'Identiteit niet beschikbaar.'});}
    }
    if(operation==='planning'||operation==='planning-change'||operation==='planning-export'){
@@ -81,7 +83,7 @@ export function makeHandler(env,fetcher=fetch){
     const version=row?.version??0,state=normalizePlanning(row?.state??initialPlanning());
     const scoped=demoIdentitiesEnabled(env);
     const identity=scoped?await verifyDemoIdentity(env,digest,req.headers.get('x-nvo-demo-identity'),+now):null;
-    if(scoped&&!identity)return json(401,{error:'Selecteer een geldige testidentiteit.'});
+    if(scoped&&(!identity||!await identityEnabled(identity.id)))return json(401,{error:'Selecteer een geldige testidentiteit.'});
     const visible=s=>scoped?demoPlanningView(s,identity):s;
     if(operation==='planning')return json(200,{version,state:visible(state)});
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
