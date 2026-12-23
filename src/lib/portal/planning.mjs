@@ -1,5 +1,5 @@
 // Isolated synthetic roster. All changes go through the authenticated demo API.
-export const employees=Array.from({length:6},(_,i)=>({id:'m'+(i+1),name:'Oefenmedewerker 0'+(i+1)}));
+export const employees=[...Array.from({length:6},(_,i)=>({id:'m'+(i+1),name:'Oefenmedewerker 0'+(i+1)})),{id:'m7',name:'Oefencoördinator 01'},{id:'m8',name:'Oefencoördinator 02'}];
 export const appNames={google:'Google Maps',waze:'Waze',apple:'Apple Kaarten',geo:'Standaard kaartapp (Android)'};
 export const initialPlanning=()=>({
  projects:[{id:'p1',name:'Proefevenement Haarlem',sector:'Mobiliteit & Evenementen',briefing:'Fictieve projectbriefing voor de demonstratie.',meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'}}],
