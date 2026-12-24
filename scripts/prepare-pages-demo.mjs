@@ -18,11 +18,18 @@ await rm('dist/design-system.html',{force:true});
 for (const path of await walk('dist')) {
   if (path.endsWith('/.gitkeep') || (/^dist\/images\//.test(path) && /\.(?:png|jpe?g)$/i.test(path))) await rm(path);
 }
-let bytes=0;
+let bytes=0,checkedPages=0;
 for (const path of await walk('dist')) {
+  if(path.endsWith('/index.html')){
+    const page=await readFile(path,'utf8');
+    const notices=[...page.matchAll(/class="[^"\n]*\bdemo-notice\b[^"\n]*"/g)];
+    if(notices.length!==1)throw new Error('Exactly one demo disclosure required: '+path+' ('+notices.length+')');
+    checkedPages++;
+  }
   const size=(await stat(path)).size;
   if (size>100*1024*1024) throw new Error('File exceeds 100 MiB: '+path);
   bytes+=size;
 }
 if(bytes>1024*1024*1024) throw new Error('Demo exceeds 1 GiB');
+console.log('Demo disclosure verified on',checkedPages,'pages.');
 console.log('Public demo package:',bytes,'bytes. Internal reference and original photos excluded.');

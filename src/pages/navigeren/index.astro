@@ -1,8 +1,10 @@
 ---
 import Base from '../../layouts/Base.astro';
+const demo=import.meta.env.BASE_URL.replace(/\/$/,'')==='/NVO';
 ---
 <Base title="Navigeer naar locatie" demo={true}>
- <main class="nvo-container py-12 grid gap-4 max-w-xl">
+ <main id="main" class="nvo-container py-12 grid gap-4 max-w-xl">
+  {demo&&<p class="demo-notice rounded-lg bg-nvo-navy text-white text-sm p-3 text-center">Voorbeeldwebsite · fictieve locaties, geen echte inzet</p>}
   <h1 class="text-3xl">Navigeer naar locatie</h1>
   <p id="location-coordinates" role="status">Geen geldige locatie gevonden. Scan de QR-code opnieuw.</p>
   <div id="location-links" hidden class="gap-3" style="display:none">
