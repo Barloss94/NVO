@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialPlanning,applyPlanning,employeeView} from '../../src/lib/portal/planning.mjs';
+import {demoPlanningView} from '../edge/demo-planning-view.mjs';
+const seed=()=>{const s=initialPlanning();s.shifts[0].coordinator='m7';return s;};
+const now=new Date('2026-12-24T20:00:00Z');
+const command=(s,kind,value,actor='planner',coordinator='m7')=>applyPlanning(s,{actor,coordinator,kind,value},now);
+const grant=s=>command(s,'staffing-permission',{id:'s1',enabled:true});
+const add={id:'a5',shift:'s1',employee:'m5',mode:'fixed',postIds:['post2'],zone:''};
+const proposal=(s,assignment=add,action='assignment',id='r1')=>command(s,'staffing-proposal',{id,shift:'s1',action,assignment},'coordinator');
+const review=(s,decision='approve')=>command(s,'staffing-review',{id:'r1',decision,note:'Getest'});
+test('service permission is explicit, scoped and separate from approval',()=>{
+ let s=seed();
+ assert.throws(()=>proposal(s),/Geen toestemming/);
+ assert.throws(()=>command(s,'staffing-permission',{id:'s1',enabled:true},'coordinator'));
+ s=grant(s);
+ assert.throws(()=>command(s,'staffing-proposal',{id:'r1',shift:'s1',action:'assignment',assignment:add},'coordinator','m8'));
+ assert.throws(()=>command(s,'assignment',add,'coordinator'));
+ s=proposal(s);
+ assert.equal(s.assignments.length,4);assert.equal(employeeView(s,'m5').length,0);
+ assert.throws(()=>proposal(s,add,'assignment','r2'));
+ assert.throws(()=>command(s,'staffing-review',{id:'r1',decision:'approve'},'coordinator'));
+ assert.equal(demoPlanningView(s,{role:'employee',id:'employee-5'}).staffingProposals.length,0);
+ assert.equal(demoPlanningView(s,{role:'coordinator',id:'coordinator-2'}).staffingProposals.length,0);
+ s=review(s);assert.equal(s.staffingProposals[0].status,'approved');assert.equal(s.staffingProposals[0].reviewedBy,'planner');
+ assert.equal(employeeView(s,'m5')[0].posts[0].id,'post2');
+ assert.throws(()=>review(s));
+});
+test('rejection and revocation do not change roster; replacement does not inherit permission',()=>{
+ let s=proposal(grant(seed()));
+ const rejected=review(s,'reject');assert.equal(rejected.assignments.length,4);assert.equal(rejected.staffingProposals[0].status,'rejected');
+ const revoked=command(s,'staffing-permission',{id:'s1',enabled:false});assert.equal(revoked.staffingProposals[0].status,'withdrawn');assert.throws(()=>review(revoked));
+ const replaced=command(s,'shift',{...s.shifts[0],coordinator:'m8'});assert.equal(replaced.shifts[0].staffingDelegated,false);assert.equal(replaced.staffingProposals[0].status,'withdrawn');assert.throws(()=>review(replaced));
+});
+test('stale proposals, overlapping assignments and recorded attendance are revalidated',()=>{
+ let s=proposal(grant(seed()));
+ const copy={...s.shifts[0],id:'s2',coordinator:'m8'};
+ s=command(s,'shift',copy);s=command(s,'assignment',{...add,id:'a6',shift:'s2'});
+ assert.throws(()=>review(s),/al ingepland/);
+ let changed=proposal(grant(seed()),{...seed().assignments[0],postIds:['post2']});
+ changed=command(changed,'assignment',{...changed.assignments[0],postIds:['post3']});
+ assert.throws(()=>review(changed),/intussen gewijzigd/);
+ let removal=proposal(grant(seed()),seed().assignments[0],'unassign');
+ removal=applyPlanning(removal,{actor:'employee',employee:'m1',kind:'check-in',value:{id:'m1',shift:'s1'}},now);
+ assert.throws(()=>review(removal),/aanwezigheidsregistratie/);
+});
+test('only assigned coordinator sees delegated draft, not employees or other coordinator',()=>{
+ let s=seed();s.shifts[0].status='draft';
+ assert.equal(demoPlanningView(s,{role:'coordinator',id:'coordinator-1'}).shifts.length,0);
+ s=grant(s);
+ assert.equal(demoPlanningView(s,{role:'coordinator',id:'coordinator-1'}).shifts[0].status,'draft');
+ assert.equal(demoPlanningView(s,{role:'coordinator',id:'coordinator-2'}).shifts.length,0);
+ assert.equal(demoPlanningView(s,{role:'employee',id:'employee-1'}).shifts.length,0);
+ assert.throws(()=>applyPlanning(s,{actor:'employee',employee:'m7',kind:'check-in',value:{id:'m7',shift:'s1'}},now));
+ s=review(proposal(s));assert.equal(employeeView(s,'m5').length,0);
+ s=command(s,'publish',{id:'s1'});assert.equal(employeeView(s,'m5').length,1);
+});

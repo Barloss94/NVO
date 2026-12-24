@@ -105,6 +105,7 @@ export function makeHandler(env,fetcher=fetch,push){
     if(operation==='planning-export'){
      try{return json(200,{version,document:instructionExport(visible(state),scoped?bindDemoPlanningCommand(identity,input):input)});}catch(e){return json(403,{error:e.message});}
     }
+    if(!scoped&&['staffing-permission','staffing-proposal','staffing-review'].includes(input?.command?.kind))return json(403,{error:'Selecteer een geldige testidentiteit.'});
     if(input?.version!==version)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});

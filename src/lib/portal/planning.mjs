@@ -4,8 +4,9 @@ export const appNames={google:'Google Maps',waze:'Waze',apple:'Apple Kaarten',ge
 export const initialPlanning=()=>({
  projects:[{id:'p1',name:'Proefevenement Haarlem',sector:'Mobiliteit & Evenementen',briefing:'Fictieve projectbriefing voor de demonstratie.',meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'}}],
  posts:[{id:'post1',project:'p1',name:'01 – Hoofdingang',zone:'noord',lat:52.38095,lon:4.63985,instruction:'Oefeninstructie hoofdingang. Geen echte verkeersinstructie.'},{id:'post2',project:'p1',name:'02 – Parkeerterrein',zone:'noord',lat:52.38932,lon:4.65163,instruction:'Oefeninstructie parkeerterrein.'},{id:'post3',project:'p1',name:'03 – Kruispunt',zone:'zuid',lat:52.3768,lon:4.6455,instruction:'Oefeninstructie kruispunt.'}],
- shifts:[{id:'s1',project:'p1',date:'2027-01-15',start:'12:00',end:'22:00',overnight:false,coordinator:'m6',coordinatorException:false,meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'},status:'published',briefing:'Fictieve dagbriefing.',postIds:['post1','post2','post3']}],
+ shifts:[{id:'s1',project:'p1',date:'2027-01-15',start:'12:00',end:'22:00',overnight:false,coordinator:'m6',coordinatorException:false,staffingDelegated:false,staffingPermissionAt:/** @type {string|null} */(null),meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'},status:'published',briefing:'Fictieve dagbriefing.',postIds:['post1','post2','post3']}],
  external:/** @type {{id:string,shift:string,partner:string,name:string}[]} */([]),attendance:/** @type {{shift:string,person:string,checkIn:string|null,checkOut:string|null,recordedStart:string|null,recordedEnd:string|null}[]} */([]),attendanceLog:[],
+ staffingProposals:/** @type {{id:string,shift:string,requester:string,action:'assignment'|'unassign',assignment:{id:string,shift:string,employee:string,mode:string,postIds:string[],zone:string},base:{id:string,shift:string,employee:string,mode:string,postIds:string[],zone:string}|null,status:'pending'|'approved'|'rejected'|'withdrawn',createdAt:string,reviewedAt:string|null,reviewedBy:string|null,note:string}[]} */([]),
  incidents:/** @type {{id:string,shift:string,project:string,reporter:string,category:string,description:string,measures:string,location:string,followUp:boolean,occurred:string,createdAt:string}[]} */([]),
  assignments:[{id:'a1',shift:'s1',employee:'m1',mode:'fixed',postIds:['post1'],zone:''},{id:'a2',shift:'s1',employee:'m2',mode:'pending',postIds:[],zone:''},{id:'a3',shift:'s1',employee:'m3',mode:'flex',postIds:[],zone:''},{id:'a4',shift:'s1',employee:'m4',mode:'restricted',postIds:[],zone:'noord'}]
 });
@@ -18,18 +19,22 @@ const text=(v,max=1500)=>typeof v==='string'&&v.length<=max&&!v.includes('\0');
 const time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const date=v=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const lookup=(list,key)=>list.find(x=>x.id===key);
+const assignmentSnapshot=a=>a?{id:a.id,shift:a.shift,employee:a.employee,mode:a.mode,postIds:[...a.postIds],zone:a.zone}:null;
+const sameAssignment=(a,b)=>JSON.stringify(assignmentSnapshot(a))===JSON.stringify(assignmentSnapshot(b));
 export function validMeeting(m){return !!m&&string(m.name)&&Number.isFinite(m.lat)&&m.lat>=50&&m.lat<=54&&Number.isFinite(m.lon)&&m.lon>=2&&m.lon<=8&&text(m.instruction)&&m.instruction.trim().length>0;}
 const meetingRecord=m=>({name:m.name.trim(),lat:m.lat,lon:m.lon,instruction:m.instruction.trim()});
 // Existing saved exercises cannot be silently assigned a new destination. Keep the
 // original synthetic sample only; other old shifts require manual completion.
 export function normalizePlanning(previous){
  const state=structuredClone(previous);
- state.external??=[];state.attendance??=[];state.attendanceLog??=[];state.incidents??=[];
+ state.external??=[];state.attendance??=[];state.attendanceLog??=[];state.incidents??=[];state.staffingProposals??=[];
  for(const p of state.projects){if(!Object.hasOwn(p,'meeting'))p.meeting=p.id==='p1'&&p.name==='Proefevenement Haarlem'?initialPlanning().projects[0].meeting:null;}
  for(const s of state.shifts){
   s.coordinatorException=Boolean(s.coordinatorException||s.coordinator&&!s.postIds.length);
   if(!Object.hasOwn(s,'meeting'))s.meeting=s.id==='s1'&&s.project==='p1'&&s.date==='2027-01-15'?initialPlanning().shifts[0].meeting:null;
   if(!validMeeting(s.meeting))s.status='draft';
+  s.staffingDelegated=s.staffingDelegated===true&&!!s.coordinator&&validMeeting(s.meeting);
+  s.staffingPermissionAt??=null;
  }
  return state;
 }
@@ -90,7 +95,40 @@ export function applyPlanning(state,command,serverNow=new Date()){
  check(['planner','coordinator','employee'].includes(actor)&&v&&typeof v==='object'&&id(v.id),'Ongeldige wijziging.');
  check(actor!=='employee'||kind==='check-in'||kind==='check-out'||kind==='incident','Geen bevoegdheid.');
  const upsert=(list,record,limit)=>{const index=list.findIndex(x=>x.id===record.id);if(index>=0)list[index]=record;else{check(list.length<limit,'Maximum oefenitems bereikt.');list.push(record);}};
- if(kind==='incident'){
+ const reviewActor=command.reviewerId==='admin'?'admin':'planner',at=new Date(serverNow).toISOString();
+ const withdraw=(shift,note)=>{for(const r of s.staffingProposals.filter(r=>r.shift===shift&&r.status==='pending'))Object.assign(r,{status:'withdrawn',reviewedAt:at,reviewedBy:reviewActor,note});};
+ if(kind==='staffing-permission'){
+  const shift=lookup(s.shifts,v.id);
+  check(actor==='planner'&&shift?.coordinator&&validMeeting(shift.meeting)&&typeof v.enabled==='boolean','Alleen de planner kan toestemming geven voor een dienst met coördinator.');
+  shift.staffingDelegated=v.enabled;shift.staffingPermissionAt=at;
+  if(!v.enabled)withdraw(shift.id,'Toestemming ingetrokken door planner.');
+ }else if(kind==='staffing-proposal'){
+  const shift=lookup(s.shifts,v.shift);
+  check(actor==='coordinator'&&shift?.staffingDelegated===true&&shift.coordinator===command.coordinator&&validMeeting(shift.meeting),'Geen toestemming voor personeelsplanning van deze dienst.');
+  check(['assignment','unassign'].includes(v.action)&&v.assignment&&id(v.assignment.id)&&v.assignment.shift===shift.id,'Ongeldig personeelsvoorstel.');
+  check(!lookup(s.staffingProposals,v.id)&&s.staffingProposals.length<300,'Voorstel bestaat al of maximum bereikt.');
+  const old=lookup(s.assignments,v.assignment.id);
+  check(!old||old.shift===shift.id,'Inzet hoort bij een andere dienst.');
+  check(v.action!=='unassign'||old,'Inzet niet gevonden.');
+  // Validate exactly as a planner would, without applying the change to the roster.
+  const preview=applyPlanning(s,{actor:'planner',kind:v.action,value:v.action==='unassign'?{id:v.assignment.id}:v.assignment},serverNow);
+  const assignment=assignmentSnapshot(v.action==='unassign'?old:lookup(preview.assignments,v.assignment.id));
+  check(!sameAssignment(assignment,old)||v.action==='unassign','Er is niets gewijzigd.');
+  check(!s.staffingProposals.some(r=>r.shift===shift.id&&r.status==='pending'&&r.assignment.employee===assignment.employee),'Voor deze medewerker staat al een voorstel open.');
+  s.staffingProposals.push({id:v.id,shift:shift.id,requester:shift.coordinator,action:v.action,assignment,base:assignmentSnapshot(old),status:'pending',createdAt:at,reviewedAt:null,reviewedBy:null,note:''});
+ }else if(kind==='staffing-review'){
+  const proposal=lookup(s.staffingProposals,v.id);
+  check(actor==='planner'&&proposal?.status==='pending'&&['approve','reject'].includes(v.decision)&&text(v.note??'',300),'Alleen de planner kan een openstaand voorstel beoordelen.');
+  if(v.decision==='approve'){
+   const shift=lookup(s.shifts,proposal.shift);
+   check(shift?.staffingDelegated===true&&shift.coordinator===proposal.requester&&validMeeting(shift.meeting),'Toestemming niet meer geldig.');
+   check(sameAssignment(lookup(s.assignments,proposal.assignment.id),proposal.base),'De inzet is intussen gewijzigd. Wijs het voorstel af en laat een nieuw voorstel maken.');
+   // Revalidate all service, assignment, attendance and overlap rules at approval.
+   const approved=applyPlanning(s,{actor:'planner',kind:proposal.action,value:proposal.action==='unassign'?{id:proposal.assignment.id}:proposal.assignment},serverNow);
+   s.assignments=approved.assignments;
+  }
+  Object.assign(proposal,{status:v.decision==='approve'?'approved':'rejected',reviewedAt:at,reviewedBy:reviewActor,note:(v.note??'').trim()});
+ }else if(kind==='incident'){
   const shift=lookup(s.shifts,v.shift);
   const reporter=actor==='coordinator'?command.coordinator:command.employee;
   check(['employee','coordinator'].includes(actor)&&member(reporter)&&shift?.status==='published'&&(shift.coordinator===reporter||s.assignments.some(a=>a.shift===shift.id&&a.employee===reporter)),'Geen toegang tot deze dienst.');
@@ -160,7 +198,8 @@ export function applyPlanning(state,command,serverNow=new Date()){
   const old=lookup(s.shifts,v.id);check(!old||old.project===v.project,'Een dienst kan niet naar een ander project worden verplaatst.');
   check(!old||old.coordinator===v.coordinator||!attendanceFor(s,old.id,old.coordinator),'Coördinator met registratie kan niet worden vervangen.');
   check(s.assignments.filter(a=>a.shift===v.id).every(a=>assignmentFits(s,v,a)),'Pas eerst bestaande toewijzingen aan.');
-  upsert(s.shifts,{id:v.id,project:v.project,date:v.date,start:v.start,end:v.end,overnight:v.overnight,coordinator:v.coordinator,coordinatorException:!!v.coordinator&&!v.postIds.length&&v.coordinatorException===true,meeting:meetingRecord(v.meeting),status:old?.status??'draft',briefing:v.briefing,postIds:[...v.postIds]},100);
+  if(old&&old.coordinator!==v.coordinator)withdraw(old.id,'Coördinator van dienst gewijzigd.');
+  upsert(s.shifts,{id:v.id,project:v.project,date:v.date,start:v.start,end:v.end,overnight:v.overnight,coordinator:v.coordinator,staffingDelegated:!!old?.staffingDelegated&&old.coordinator===v.coordinator,staffingPermissionAt:old?.coordinator===v.coordinator?old?.staffingPermissionAt??null:null,coordinatorException:!!v.coordinator&&!v.postIds.length&&v.coordinatorException===true,meeting:meetingRecord(v.meeting),status:old?.status??'draft',briefing:v.briefing,postIds:[...v.postIds]},100);
  }else if(kind==='publish'){
   check(actor==='planner'&&lookup(s.shifts,v.id),'Dienst niet gevonden.');
   const target=lookup(s.shifts,v.id);

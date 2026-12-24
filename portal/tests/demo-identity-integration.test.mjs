@@ -49,6 +49,18 @@ test('authenticated parent switches identities: role scope, check-in, incident, 
  assert.equal((await data(planner)).incidents.length,1);
  assert.equal((await request('planning-export',{kind:'post',shiftId:'s1',postId:'post1',actor:'planner'},employee)).status,403);
  assert.equal((await request('planning-export',{kind:'post',shiftId:'s1',postId:'post1',actor:'employee'},coord)).status,200);
+ const proposal={id:'r1',shift:'s1',action:'assignment',assignment:{id:'a5',shift:'s1',employee:'m5',mode:'fixed',postIds:['post2'],zone:''}};
+ assert.equal((await change(3,'staffing-proposal',proposal,coord)).status,400);
+ assert.equal((await change(3,'staffing-permission',{id:'s1',enabled:true},planner)).status,200);
+ assert.equal((await change(4,'staffing-proposal',proposal,coord2)).status,400);
+ assert.equal((await change(4,'staffing-proposal',proposal,coord)).status,200);
+ assert.equal((await data(planner)).assignments.length,4);
+ const employee5=await switchTo('employee-5');
+ assert.equal((await data(employee5)).shifts.length,0);
+ assert.equal((await data(employee5)).staffingProposals.length,0);
+ assert.equal((await change(5,'staffing-review',{id:'r1',decision:'approve'},coord)).status,400);
+ assert.equal((await change(5,'staffing-review',{id:'r1',decision:'approve'},planner)).status,200);
+ assert.equal((await data(employee5)).posts[0].id,'post2');
  registry.find(r=>r.id==='employee-1').employee_id='m2';
  assert.equal((await request('planning',undefined,employee)).status,403);
  registry.find(r=>r.id==='coordinator-1').enabled=false;
