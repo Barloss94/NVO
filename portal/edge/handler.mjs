@@ -1,3 +1,4 @@
+import {makeDemoPush} from './demo-push.mjs';
 import {demoPlanningView} from './demo-planning-view.mjs';
 import {bindDemoPlanningCommand} from './demo-planning-authority.mjs';
 import {registeredDemoIdentity,demoIdentitiesEnabled} from './demo-identities.mjs';
@@ -35,7 +36,7 @@ export async function scanBytes(env,bytes,digest,fetcher=fetch){
   return d.sha256===digest&&['clean','blocked'].includes(d.status)?d.status:'error';
  }catch{return 'error';}
 }
-export function makeHandler(env,fetcher=fetch){
+export function makeHandler(env,fetcher=fetch,push){
  const api=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  const auth={apikey:key,Authorization:'Bearer '+key};
  const db=async(path,options={})=>{
@@ -44,7 +45,13 @@ export function makeHandler(env,fetcher=fetch){
  };
  const pathFor=(user,id)=>user+'/'+id;
  const store=(path,options={})=>fetcher(api+'/storage/v1/object/'+bucket+'/'+path,{...options,headers:{...auth,...options.headers},redirect:'error',signal:AbortSignal.timeout(15000)});
+ const pushService=makeDemoPush(env,db,push);
  return async req=>{
+  const operationPath=new URL(req.url).pathname.split('/').at(-1);
+  if(operationPath==='reminder-job'){
+   if(req.method!=='POST'||!demoIdentitiesEnabled(env))return json(403,{error:'Niet toegestaan.'});
+   try{const result=await pushService.job(req.headers.get('x-nvo-reminder-job'));return json(result.status,result);}catch{return json(503,{error:'Herinneringstaak niet beschikbaar.'});}
+  }
   if(req.headers.get('origin')!==origin)return json(403,{error:'Niet toegestaan.'});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   if(req.method!=='POST')return json(405,{error:'Niet toegestaan.'});
@@ -80,6 +87,12 @@ export function makeHandler(env,fetcher=fetch){
    }
    const identity=scoped?await verifyDemoIdentity(env,digest,req.headers.get('x-nvo-demo-identity'),+now):null;
    if(scoped&&(!identity||!await identityEnabled(identity.id)))return json(403,{error:'Selecteer een geldige testidentiteit.'});
+   if(['push-key','push-status','push-subscribe','push-unsubscribe'].includes(operation)){
+    if(!scoped)return json(404,{error:'Niet gevonden.'});
+    let input={};if(operation!=='push-key'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,4096)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
+    const result=await pushService.operation(operation,user,identity,input,now);
+    return json(result.status,result);
+   }
    if(operation==='planning'||operation==='planning-change'||operation==='planning-export'){
     const path='nvo_portal_demo_planning?user_id=eq.'+user;
     const [row]=await db(path+'&select=version,state');

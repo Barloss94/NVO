@@ -1,0 +1,12 @@
+# Geïsoleerd NVO-proefportaal
+- Uitsluitend het bestaande NVO-testaccount; de tien virtuele identiteitrecords zijn **geen** Supabase Auth-accounts.
+- De server vereist de bestaande oudersessie, plus een kortlevend ondertekend token voor de gekozen identiteit. De registry activeert identiteiten; foutieve rol-/persoonskoppelingen worden geweigerd. De planner en hoofdbeheerder zijn planningsbeheerders; alleen hoofdbeheerder heeft toegang tot de afzonderlijke proefuploads.
+- Iedere identiteit werkt met dezelfde fictieve planning van de oudersessie. De standaarddienst voor nieuwe workspaces heeft coördinator m7. Bestaande, opgeslagen oefeninzetten worden niet automatisch overschreven.
+- Het portaal controleert plaatselijke herinneringen één keer per minuut. Serverpush is opt-in per identiteit en browser, maximaal 30 dagen; serverdatum/tijd en Europe/Amsterdam worden gebruikt. De cron draait eenmaal per minuut en doet geen HTTP-verzoek zonder actieve abonnementen. Een verlopen herinnering (>5 minuten) wordt niet alsnog als push verzonden; de openstaande registratie blijft zichtbaar in het portaal, ook na 24 uur. Een claim voorkomt dubbele verzending; een externe mislukte verzending wordt geregistreerd.
+- Alleen de testfunctie en de service worker onder `https://barloss94.github.io/NVO/medewerkersportaal/` ondersteunen deze proef. Browserondersteuning en toestemming zijn verplicht. Geen echte persoonsgegevens in de proef.
+
+## Uitschakelen vóór productie
+1. Zet `NVO_PORTAL_DEMO_DISABLED=true` en `NVO_CMS_TEST_DISABLED=true` op de proefomgeving; de server weigert dan ook reminderjobs en eerder uitgegeven testtokens. Productieactivatie `NVO_CMS_ENABLED=true` blokkeert eveneens de proef.
+2. Zet `enabled=false` in `nvo_portal_demo_push_config` en in alle `nvo_portal_demo_identities`. Stop beide cronjobs (zie `db/demo-push-cron.sql`). Er worden geen aparte Auth-gebruikers verwijderd.
+3. Verwijder het proefportaal en de scoped service worker uit de productieartefacten. Verwijder pas na expliciete acceptatie de proefabonnementen, -registraties, -werkspaces en het aparte Vault-jobsecret.
+4. De frontend en de backend zijn in Git gelogd. Bij technische rollback van push: redeploy de testfunctie van commit `e472a3d82e1e76d8d7c4e7cbec2ca7b1da9b78a9` (versie 5); schakel pushconfig uit. Bij rollback van identiteiten: schakel registry uit en herstel eerdere frontend/functionele versie samen. Bewaar bestaande planningdata.
