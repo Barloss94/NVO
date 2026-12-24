@@ -55,9 +55,12 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await switchTo('planner');
  await page.getByRole('button',{name:'Voorstel afwijzen'}).click();
  await expect(page.getByText('Voorstel afgewezen.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Gedelegeerde personeelsplanning'})).toHaveCount(1);
+ await expect(page.getByText('Afgewezen · Door Oefencoördinator 01',{exact:true})).toBeVisible();
  expect(state.assignments).toHaveLength(4);
  await page.getByRole('region',{name:'Gedelegeerde personeelsplanning'}).getByRole('button',{name:'Toestemming personeelsplanning intrekken',exact:true}).click();
  await expect(page.getByText('Toestemming ingetrokken.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Gedelegeerde personeelsplanning'})).toHaveCount(1);
  await page.getByLabel('Fictieve inhuurpartij').fill('Oefenpartner');
  await page.getByRole('button',{name:'Inhuurplaats toevoegen'}).click();
  await expect(page.getByText('Inhuurmedewerker (naam nog onbekend)')).toBeVisible();
