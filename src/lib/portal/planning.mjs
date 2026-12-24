@@ -1,10 +1,12 @@
 // Isolated synthetic roster. All changes go through the authenticated demo API.
+/** @typedef {{id:string,project:string,number?:string,name:string,zone:string,lat:number,lon:number,instruction:string}} PlanningPost */
+/** @typedef {{postId:string,name:string|null,instruction:string|null}} PostOverride */
 export const employees=[...Array.from({length:6},(_,i)=>({id:'m'+(i+1),name:'Oefenmedewerker 0'+(i+1)})),{id:'m7',name:'Oefencoördinator 01'},{id:'m8',name:'Oefencoördinator 02'}];
 export const appNames={google:'Google Maps',waze:'Waze',apple:'Apple Kaarten',geo:'Standaard kaartapp (Android)'};
 export const initialPlanning=()=>({
  projects:[{id:'p1',name:'Proefevenement Haarlem',sector:'Mobiliteit & Evenementen',briefing:'Fictieve projectbriefing voor de demonstratie.',meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'}}],
- posts:[{id:'post1',project:'p1',name:'01 – Hoofdingang',zone:'noord',lat:52.38095,lon:4.63985,instruction:'Oefeninstructie hoofdingang. Geen echte verkeersinstructie.'},{id:'post2',project:'p1',name:'02 – Parkeerterrein',zone:'noord',lat:52.38932,lon:4.65163,instruction:'Oefeninstructie parkeerterrein.'},{id:'post3',project:'p1',name:'03 – Kruispunt',zone:'zuid',lat:52.3768,lon:4.6455,instruction:'Oefeninstructie kruispunt.'}],
- shifts:[{id:'s1',project:'p1',date:'2027-01-15',start:'12:00',end:'22:00',overnight:false,coordinator:'m6',coordinatorException:false,staffingDelegated:false,staffingPermissionAt:/** @type {string|null} */(null),meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'},status:'published',briefing:'Fictieve dagbriefing.',postIds:['post1','post2','post3']}],
+ posts:/** @type {PlanningPost[]} */([{id:'post1',project:'p1',number:'1',name:'01 – Hoofdingang',zone:'noord',lat:52.38095,lon:4.63985,instruction:'Oefeninstructie hoofdingang. Geen echte verkeersinstructie.'},{id:'post2',project:'p1',number:'2',name:'02 – Parkeerterrein',zone:'noord',lat:52.38932,lon:4.65163,instruction:'Oefeninstructie parkeerterrein.'},{id:'post3',project:'p1',number:'3',name:'03 – Kruispunt',zone:'zuid',lat:52.3768,lon:4.6455,instruction:'Oefeninstructie kruispunt.'}]),
+ shifts:[{id:'s1',project:'p1',date:'2027-01-15',start:'12:00',end:'22:00',overnight:false,coordinator:'m6',coordinatorException:false,staffingDelegated:false,staffingPermissionAt:/** @type {string|null} */(null),meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'},status:'published',briefing:'Fictieve dagbriefing.',postIds:['post1','post2','post3'],postSnapshots:/** @type {PlanningPost[]|null} */(null),postOverrides:/** @type {PostOverride[]} */([])}],
  external:/** @type {{id:string,shift:string,partner:string,name:string}[]} */([]),attendance:/** @type {{shift:string,person:string,checkIn:string|null,checkOut:string|null,recordedStart:string|null,recordedEnd:string|null}[]} */([]),attendanceLog:[],
  staffingProposals:/** @type {{id:string,shift:string,requester:string,action:'assignment'|'unassign',assignment:{id:string,shift:string,employee:string,mode:string,postIds:string[],zone:string},base:{id:string,shift:string,employee:string,mode:string,postIds:string[],zone:string}|null,status:'pending'|'approved'|'rejected'|'withdrawn',createdAt:string,reviewedAt:string|null,reviewedBy:string|null,note:string}[]} */([]),
  incidents:/** @type {{id:string,shift:string,project:string,reporter:string,category:string,description:string,measures:string,location:string,followUp:boolean,occurred:string,createdAt:string}[]} */([]),
@@ -21,6 +23,36 @@ const date=v=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&!isNaN(Date.par
 const lookup=(list,key)=>list.find(x=>x.id===key);
 const assignmentSnapshot=a=>a?{id:a.id,shift:a.shift,employee:a.employee,mode:a.mode,postIds:[...a.postIds],zone:a.zone}:null;
 const sameAssignment=(a,b)=>JSON.stringify(assignmentSnapshot(a))===JSON.stringify(assignmentSnapshot(b));
+const canonicalNumber=v=>typeof v==='string'&&/^\d{1,4}$/.test(v)&&Number(v)>0?String(Number(v)):null;
+const nextNumber=used=>{let n=1;while(used.has(String(n)))n++;return String(n);};
+function normalizePostNumbers(posts){
+ const usedByProject=new Map();
+ const usedFor=p=>{if(!usedByProject.has(p.project))usedByProject.set(p.project,new Set());return usedByProject.get(p.project);};
+ // Reserve existing numbers first. Legacy names with a number keep it where unique.
+ for(const p of posts){const n=canonicalNumber(p.number),used=usedFor(p);p.number=n&&!used.has(n)?n:undefined;if(p.number)used.add(p.number);}
+ for(const p of posts.filter(p=>!p.number)){
+  const used=usedFor(p),n=canonicalNumber(p.name.match(/^(\d{1,4})\s*[–-]\s*/)?.[1]);
+  if(n&&!used.has(n)){p.number=n;used.add(n);}
+ }
+ for(const p of posts.filter(p=>!p.number)){const used=usedFor(p);p.number=nextNumber(used);used.add(p.number);}
+}
+export function postLabel(post){
+ const n=canonicalNumber(post.number);
+ const prefix=canonicalNumber(post.name.match(/^(\d{1,4})\s*[–-]\s*/)?.[1]);
+ return n&&n!==prefix?n.padStart(2,'0')+' – '+post.name:post.name;
+}
+const currentPost=(state,shift,id)=>state.posts.find(p=>p.id===id&&p.project===shift.project);
+const postRecord=p=>({id:p.id,project:p.project,number:p.number,name:p.name,zone:p.zone,lat:p.lat,lon:p.lon,instruction:p.instruction});
+export function shiftBasePosts(state,shift){
+ if(!shift)return [];
+ // A snapshot is authoritative even when empty: never fall back to another service's posts.
+ const source=Array.isArray(shift.postSnapshots)?shift.postSnapshots:state.posts;
+ return shift.postIds.map(id=>source.find(p=>p.id===id&&p.project===shift.project)).filter(Boolean);
+}
+export function shiftPosts(state,shift){
+ return shiftBasePosts(state,shift).map(p=>{const override=(shift.postOverrides??[]).find(o=>o.postId===p.id);return {...p,name:override?.name??p.name,instruction:override?.instruction??p.instruction};});
+}
+
 export function validMeeting(m){return !!m&&string(m.name)&&Number.isFinite(m.lat)&&m.lat>=50&&m.lat<=54&&Number.isFinite(m.lon)&&m.lon>=2&&m.lon<=8&&text(m.instruction)&&m.instruction.trim().length>0;}
 const meetingRecord=m=>({name:m.name.trim(),lat:m.lat,lon:m.lon,instruction:m.instruction.trim()});
 // Existing saved exercises cannot be silently assigned a new destination. Keep the
@@ -28,6 +60,7 @@ const meetingRecord=m=>({name:m.name.trim(),lat:m.lat,lon:m.lon,instruction:m.in
 export function normalizePlanning(previous){
  const state=structuredClone(previous);
  state.external??=[];state.attendance??=[];state.attendanceLog??=[];state.incidents??=[];state.staffingProposals??=[];
+ normalizePostNumbers(state.posts);
  for(const p of state.projects){if(!Object.hasOwn(p,'meeting'))p.meeting=p.id==='p1'&&p.name==='Proefevenement Haarlem'?initialPlanning().projects[0].meeting:null;}
  for(const s of state.shifts){
   s.coordinatorException=Boolean(s.coordinatorException||s.coordinator&&!s.postIds.length);
@@ -35,16 +68,21 @@ export function normalizePlanning(previous){
   if(!validMeeting(s.meeting))s.status='draft';
   s.staffingDelegated=s.staffingDelegated===true&&!!s.coordinator&&validMeeting(s.meeting);
   s.staffingPermissionAt??=null;
+  s.postOverrides??=[];
+  if(s.status==='published'&&!Array.isArray(s.postSnapshots))s.postSnapshots=shiftBasePosts(state,s).map(postRecord);
+  else if(!Array.isArray(s.postSnapshots))s.postSnapshots=null;
+
  }
  return state;
 }
 function assignmentFits(state,shift,a){
- return a.postIds.every(p=>shift.postIds.includes(p))&&a.employee!==shift.coordinator&&(
+ const all=shiftPosts(state,shift);
+ return a.postIds.every(p=>all.some(x=>x.id===p))&&a.employee!==shift.coordinator&&(
  a.mode==='central'?a.postIds.length===0:
- a.mode==='pending'?shift.postIds.length>0&&!!shift.coordinator&&a.postIds.length===0:
+ a.mode==='pending'?all.length>0&&!!shift.coordinator&&a.postIds.length===0:
  a.mode==='fixed'?a.postIds.length>0:
- a.mode==='flex'?shift.postIds.length>0:
- a.mode==='restricted'?shift.postIds.some(p=>lookup(state.posts,p)?.zone===a.zone)&&a.postIds.every(p=>lookup(state.posts,p)?.zone===a.zone):false);
+ a.mode==='flex'?all.length>0:
+ a.mode==='restricted'?all.some(p=>p.zone===a.zone)&&a.postIds.every(p=>all.some(x=>x.id===p&&x.zone===a.zone)):false);
 }
 
 const interval=s=>[Date.parse(s.date+'T'+s.start+':00Z'),Date.parse(s.date+'T'+s.end+':00Z')+(s.overnight?86400000:0)];
@@ -62,15 +100,15 @@ function assertNoConflicts(state){
 }
 export function postScope(state,assignment){
  const shift=lookup(state.shifts,assignment.shift);if(!shift)return [];
- const all=state.posts.filter(p=>p.project===shift.project&&shift.postIds.includes(p.id));
+ const all=shiftPosts(state,shift);
  return all.filter(p=>assignment.mode==='flex'||assignment.mode==='restricted'&&p.zone===assignment.zone||assignment.mode==='fixed'&&assignment.postIds.includes(p.id));
 }
 export function employeeView(state,employee,supervise=true){
  return state.shifts.filter(s=>s.status==='published'&&validMeeting(s.meeting)&&(s.coordinator===employee||state.assignments.some(a=>a.shift===s.id&&a.employee===employee))).map(s=>{
  const a=state.assignments.find(a=>a.shift===s.id&&a.employee===employee);
- const posts=supervise&&s.coordinator===employee?state.posts.filter(p=>p.project===s.project&&s.postIds.includes(p.id)):a?postScope(state,a):[];
+ const posts=supervise&&s.coordinator===employee?shiftPosts(state,s):a?postScope(state,a):[];
  const project=lookup(state.projects,s.project);
- return {shift:s,project,assignment:a??null,posts,documents:[{id:'project-'+project.id,title:'Projectbriefing',text:project.briefing},{id:'shift-'+s.id,title:'Dagbriefing',text:s.briefing},...posts.map(p=>({id:'instruction-'+p.id,title:'Postinstructie '+p.name,text:p.instruction}))].filter(d=>d.text?.trim())};
+ return {shift:s,project,assignment:a??null,posts,documents:[{id:'project-'+project.id,title:'Projectbriefing',text:project.briefing},{id:'shift-'+s.id,title:'Dagbriefing',text:s.briefing},...posts.map(p=>({id:'instruction-'+p.id,title:'Postinstructie '+postLabel(p),text:p.instruction}))].filter(d=>d.text?.trim())};
  });
 }
 export function linksForPost(p){
@@ -191,24 +229,46 @@ export function applyPlanning(state,command,serverNow=new Date()){
   check(actor==='planner'&&lookup(s.projects,v.project)&&string(v.name)&&['noord','zuid','overig'].includes(v.zone)&&text(v.instruction)&&Number.isFinite(v.lat)&&v.lat>=50&&v.lat<=54&&Number.isFinite(v.lon)&&v.lon>=2&&v.lon<=8,'Controleer post en coördinaten (Nederland/België).');
   const old=lookup(s.posts,v.id);
   check(!old||old.project===v.project,'Een post kan niet naar een ander project worden verplaatst.');
-  upsert(s.posts,{id:v.id,project:v.project,name:v.name.trim(),zone:v.zone,lat:v.lat,lon:v.lon,instruction:v.instruction},100);
+  const used=new Set(s.posts.filter(p=>p.project===v.project&&p.id!==v.id).map(p=>p.number));
+  const supplied=v.number===undefined?null:canonicalNumber(v.number);
+  check(v.number===undefined||supplied,'Kies een geldig postnummer.');
+  check(!old||!supplied||supplied===old.number,'Het postnummer van een bestaande post blijft gelijk.');
+  const number=old?.number??supplied??nextNumber(used);
+  check(!used.has(number),'Dit postnummer bestaat al binnen het project.');
+  upsert(s.posts,{id:v.id,project:v.project,number,name:v.name.trim(),zone:v.zone,lat:v.lat,lon:v.lon,instruction:v.instruction},100);
+ }else if(kind==='shift-post'){
+  const shift=lookup(s.shifts,v.id),post=shift&&currentPost(s,shift,v.postId);
+  check(actor==='planner'&&shift&&post&&shift.postIds.includes(v.postId),'Alleen de planner kan een actieve post binnen deze dienst aanpassen.');
+  check((v.name===null||string(v.name))&&(v.instruction===null||text(v.instruction))&&(v.refreshBase===undefined||typeof v.refreshBase==='boolean'),'Controleer de dienstspecifieke postnaam en instructie.');
+  check(shiftBasePosts(s,shift).some(p=>p.id===v.postId),'Postgegevens ontbreken voor deze dienst.');
+  if(v.refreshBase){
+   check(shift.status==='published'&&Array.isArray(shift.postSnapshots),'Een conceptdienst gebruikt al de actuele standaardpost.');
+   shift.postSnapshots=shift.postSnapshots.map(p=>p.id===v.postId?postRecord(post):p);
+  }
+  shift.postOverrides=shift.postOverrides.filter(o=>o.postId!==v.postId);
+  if(v.name!==null||v.instruction!==null)shift.postOverrides.push({postId:v.postId,name:v.name===null?null:v.name.trim(),instruction:v.instruction});
+  check(s.assignments.filter(a=>a.shift===shift.id).every(a=>assignmentFits(s,shift,a)),'Pas eerst de bestaande toewijzingen aan.');
  }else if(kind==='shift'){
   check(actor==='planner'&&lookup(s.projects,v.project)&&date(v.date)&&time(v.start)&&time(v.end)&&v.start!==v.end&&typeof v.overnight==='boolean'&&(v.overnight?v.end<v.start:v.end>v.start)&&(v.coordinator===''||member(v.coordinator))&&text(v.briefing)&&validMeeting(v.meeting)&&Array.isArray(v.postIds)&&unique(v.postIds)&&v.postIds.every(p=>lookup(s.posts,p)?.project===v.project),'Controleer dienst, tijden, meldlocatie en meldinstructies.');
   check(!v.coordinator||v.postIds.length>0||v.coordinatorException===true,'Vink de uitzondering aan voor een coördinator zonder posten.');
   const old=lookup(s.shifts,v.id);check(!old||old.project===v.project,'Een dienst kan niet naar een ander project worden verplaatst.');
   check(!old||old.coordinator===v.coordinator||!attendanceFor(s,old.id,old.coordinator),'Coördinator met registratie kan niet worden vervangen.');
-  check(s.assignments.filter(a=>a.shift===v.id).every(a=>assignmentFits(s,v,a)),'Pas eerst bestaande toewijzingen aan.');
+  const postSnapshots=old?.status==='published'?v.postIds.map(id=>postRecord(old.postSnapshots?.find(p=>p.id===id)??currentPost(s,v,id))):null;
+  const postOverrides=(old?.postOverrides??[]).filter(o=>v.postIds.includes(o.postId));
+  const next={id:v.id,project:v.project,date:v.date,start:v.start,end:v.end,overnight:v.overnight,coordinator:v.coordinator,staffingDelegated:!!old?.staffingDelegated&&old.coordinator===v.coordinator,staffingPermissionAt:old?.coordinator===v.coordinator?old?.staffingPermissionAt??null:null,coordinatorException:!!v.coordinator&&!v.postIds.length&&v.coordinatorException===true,meeting:meetingRecord(v.meeting),status:old?.status??'draft',briefing:v.briefing,postIds:[...v.postIds],postSnapshots,postOverrides};
+  check(s.assignments.filter(a=>a.shift===v.id).every(a=>assignmentFits(s,next,a)),'Pas eerst bestaande toewijzingen aan.');
   if(old&&old.coordinator!==v.coordinator)withdraw(old.id,'Coördinator van dienst gewijzigd.');
-  upsert(s.shifts,{id:v.id,project:v.project,date:v.date,start:v.start,end:v.end,overnight:v.overnight,coordinator:v.coordinator,staffingDelegated:!!old?.staffingDelegated&&old.coordinator===v.coordinator,staffingPermissionAt:old?.coordinator===v.coordinator?old?.staffingPermissionAt??null:null,coordinatorException:!!v.coordinator&&!v.postIds.length&&v.coordinatorException===true,meeting:meetingRecord(v.meeting),status:old?.status??'draft',briefing:v.briefing,postIds:[...v.postIds]},100);
+  upsert(s.shifts,next,100);
  }else if(kind==='publish'){
   check(actor==='planner'&&lookup(s.shifts,v.id),'Dienst niet gevonden.');
   const target=lookup(s.shifts,v.id);
   check(validMeeting(target.meeting),'Vul eerst de meldlocatie en meldinstructies in.');
   check(s.assignments.filter(a=>a.shift===target.id).every(a=>assignmentFits(s,target,a)),'Controleer de toewijzingen.');
+  if(target.status!=='published')target.postSnapshots=shiftBasePosts(s,target).map(postRecord);
   target.status='published';
  }else if(kind==='assignment'){
   const shift=lookup(s.shifts,v.shift),old=lookup(s.assignments,v.id);
-  check(shift&&member(v.employee)&&v.employee!==shift.coordinator&&['central','fixed','pending','flex','restricted'].includes(v.mode)&&Array.isArray(v.postIds)&&unique(v.postIds)&&v.postIds.every(p=>shift.postIds.includes(p))&&(v.mode!=='fixed'||v.postIds.length>0)&&(v.mode!=='pending'||v.postIds.length===0)&&(v.mode!=='restricted'||['noord','zuid','overig'].includes(v.zone)&&v.postIds.every(p=>lookup(s.posts,p)?.zone===v.zone)),'Controleer medewerker en posttoewijzing.');
+  check(shift&&member(v.employee)&&v.employee!==shift.coordinator&&['central','fixed','pending','flex','restricted'].includes(v.mode)&&Array.isArray(v.postIds)&&unique(v.postIds)&&v.postIds.every(p=>shift.postIds.includes(p))&&(v.mode!=='fixed'||v.postIds.length>0)&&(v.mode!=='pending'||v.postIds.length===0)&&(v.mode!=='restricted'||['noord','zuid','overig'].includes(v.zone)&&v.postIds.every(p=>shiftPosts(s,shift).some(x=>x.id===p&&x.zone===v.zone))),'Controleer medewerker en posttoewijzing.');
   check(assignmentFits(s,shift,v),'Kies een geldige inzet; uitgestelde posttoewijzing vereist posten en een coördinator.');
   check(!old||old.shift===v.shift&&old.employee===v.employee,'Inzet kan niet worden verplaatst.');
   check(!s.assignments.some(a=>a.id!==v.id&&a.shift===v.shift&&a.employee===v.employee),'Medewerker is al ingepland.');
@@ -237,7 +297,7 @@ export function instructionExport(previous,{actor,coordinator,kind,shiftId,proje
   check(shift?.status==='published'&&validMeeting(shift.meeting),'Geef de dienst eerst vrij.');
   if(actor==='coordinator')check(!!shift.coordinator&&shift.coordinator===coordinator,'Geen toegang tot deze dienst.');
  }
- const active=shift?state.posts.filter(p=>p.project===shift.project&&shift.postIds.includes(p.id)):[];
+ const active=shift?shiftPosts(state,shift):[];
  if(kind==='post')check(active.some(p=>p.id===postId&&p.instruction.trim()),'Kies een post met een instructie.');
  if(kind==='flex')check(active.some(p=>p.instruction.trim()),'Geen postinstructies beschikbaar.');
  if(kind==='project')check(project.briefing?.trim(),'Geen projectinstructie ingevuld.');
@@ -248,6 +308,6 @@ export function instructionExport(previous,{actor,coordinator,kind,shiftId,proje
   add('Meldlocatie en meldinstructies',shift.meeting.instruction,shift.meeting);
   add('Dagbriefing',shift.briefing);
  }
- if(['post','flex','pakket'].includes(kind))for(const p of active.filter(p=>kind!=='post'||p.id===postId))if(p.instruction.trim())add('Postinstructie – '+p.name,p.instruction,p);
+ if(['post','flex','pakket'].includes(kind))for(const p of active.filter(p=>kind!=='post'||p.id===postId))if(p.instruction.trim())add('Postinstructie – '+postLabel(p),p.instruction,{...p,name:postLabel(p)});
  return {title:{project:'Projectinstructie',dienst:'Dienstinstructie',post:'Postinstructie',flex:'Flexinstructies',pakket:'Compleet instructiepakket'}[kind],project:project.name,shift:kind==='project'?null:{date:shift.date,start:shift.start,end:shift.end,overnight:shift.overnight},blocks};
 }

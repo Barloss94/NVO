@@ -61,6 +61,18 @@ test('authenticated parent switches identities: role scope, check-in, incident, 
  assert.equal((await change(5,'staffing-review',{id:'r1',decision:'approve'},coord)).status,400);
  assert.equal((await change(5,'staffing-review',{id:'r1',decision:'approve'},planner)).status,200);
  assert.equal((await data(employee5)).posts[0].id,'post2');
+ const variant={id:'s1',postId:'post2',name:'Uitgang proefterrein',instruction:'Alleen deze dienst.'};
+ assert.equal((await change(6,'shift-post',variant,coord)).status,400);
+ assert.equal((await change(6,'shift-post',variant,employee5)).status,400);
+ assert.equal((await change(6,'shift-post',variant,planner)).status,200);
+ assert.equal((await data(planner)).posts.find(p=>p.id==='post2').name,'02 – Parkeerterrein');
+ const e5=await data(employee5);
+ assert.equal(e5.shifts[0].postSnapshots[0].name,'Uitgang proefterrein');
+ assert.equal(e5.shifts[0].postSnapshots[0].instruction,'Alleen deze dienst.');
+ assert.equal(e5.shifts[0].postOverrides.length,0);
+ assert.equal(JSON.stringify(await data(employee)).includes('Alleen deze dienst.'),false);
+ const pdf=await request('planning-export',{kind:'post',shiftId:'s1',postId:'post2'},coord);
+ assert.equal(pdf.status,200);assert.equal((await pdf.json()).document.blocks[0].text,'Alleen deze dienst.');
  registry.find(r=>r.id==='employee-1').employee_id='m2';
  assert.equal((await request('planning',undefined,employee)).status,403);
  registry.find(r=>r.id==='coordinator-1').enabled=false;

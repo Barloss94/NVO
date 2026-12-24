@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialPlanning,normalizePlanning,applyPlanning,employeeView,shiftPosts,shiftBasePosts,postLabel,instructionExport} from '../../src/lib/portal/planning.mjs';
+import {demoPlanningView} from '../edge/demo-planning-view.mjs';
+const seed=()=>{const s=initialPlanning();s.shifts[0].coordinator='m7';return s;};
+const now=new Date('2026-12-25T01:00:00Z');
+const command=(s,kind,value,actor='planner',coordinator='m7')=>applyPlanning(s,{actor,coordinator,kind,value},now);
+const get=(s,id,postId='post1')=>shiftPosts(s,s.shifts.find(x=>x.id===id)).find(p=>p.id===postId);
+const edit=(s,shift,postId,name,instruction,refreshBase=false)=>command(s,'shift-post',{id:shift,postId,name,instruction,refreshBase});
+const newDay=(s,id,date)=>command(s,'shift',{...s.shifts[0],id,date,coordinator:'m7'});
+const assign=(s,shift,employee,postId,id)=>command(s,'assignment',{id,shift,employee,mode:'fixed',postIds:[postId],zone:''});
+test('draft inherits template; publication freezes base values, overrides are per service',()=>{
+ let s=seed();s=newDay(s,'s2','2027-01-16');s=newDay(s,'s3','2027-01-17');
+ const original=s.posts[0];
+ s=edit(s,'s2','post1','Zondagsingang','Alleen zondagsinstructie');
+ assert.equal(get(s,'s1').name,original.name);
+ assert.equal(get(s,'s2').name,'Zondagsingang');
+ assert.equal(get(s,'s2').number,'1');
+ assert.equal(postLabel(get(s,'s2')),'01 – Zondagsingang');
+ s=command(s,'publish',{id:'s2'});
+ s=command(s,'post',{...original,name:'Nieuwe standaard',instruction:'Nieuwe projectinstructie',lat:52.4});
+ assert.equal(get(s,'s1').name,original.name);
+ assert.equal(get(s,'s1').lat,original.lat);
+ assert.equal(get(s,'s2').name,'Zondagsingang');
+ assert.equal(get(s,'s2').instruction,'Alleen zondagsinstructie');
+ assert.equal(get(s,'s2').lat,original.lat);
+ assert.equal(get(s,'s3').name,'Nieuwe standaard');
+ assert.equal(get(s,'s3').lat,52.4);
+ // Revert individual overrides to frozen baseline. Re-publishing cannot silently refresh.
+ s=edit(s,'s2','post1',null,null);
+ s=command(s,'publish',{id:'s2'});
+ assert.equal(get(s,'s2').name,original.name);
+ s=edit(s,'s2','post1',null,null,true);
+ assert.equal(get(s,'s2').name,'Nieuwe standaard');
+ assert.equal(get(s,'s2').lat,52.4);
+ assert.equal(get(s,'s1').name,original.name);
+});
+test('all employee scopes and PDFs receive the service-specific name, instruction and route, not another shift',()=>{
+ let s=seed();s=newDay(s,'s2','2027-01-16');s=assign(s,'s2','m1','post1','a6');s=assign(s,'s2','m2','post2','a7');
+ s=edit(s,'s1','post1','Zaterdagnaam','Zaterdaggeheim');
+ s=edit(s,'s2','post1','Zondagnaam','Zondaggeheim');
+ s=edit(s,'s2','post2','Andere post','Andere instructie');
+ s=command(s,'publish',{id:'s2'});
+ const view=demoPlanningView(s,{role:'employee',id:'employee-1'});
+ assert.equal(view.shifts.length,2);
+ assert.deepEqual(view.shifts.map(x=>x.postSnapshots.map(p=>p.name)),[['Zaterdagnaam'],['Zondagnaam']]);
+ assert.equal(JSON.stringify(view).includes('Andere instructie'),false);
+ assert.equal(JSON.stringify(view).includes('Andere post'),false);
+ assert.equal(JSON.stringify(view).includes('Oefeninstructie hoofdingang'),false);
+ assert.deepEqual(employeeView(view,'m1').map(v=>v.posts[0].instruction),['Zaterdaggeheim','Zondaggeheim']);
+ assert.deepEqual(employeeView(view,'m1').map(v=>v.documents.find(d=>d.id==='instruction-post1').title),['Postinstructie 01 – Zaterdagnaam','Postinstructie 01 – Zondagnaam']);
+ const scoped=demoPlanningView(s,{role:'coordinator',id:'coordinator-1'});
+ const args={actor:'coordinator',coordinator:'m7',kind:'post',postId:'post1'};
+ for(const [shiftId,title,body] of [['s1','01 – Zaterdagnaam','Zaterdaggeheim'],['s2','01 – Zondagnaam','Zondaggeheim']]){
+  const doc=instructionExport(scoped,{...args,shiftId});
+  assert.equal(doc.blocks[0].title,'Postinstructie – '+title);
+  assert.equal(doc.blocks[0].text,body);
+  assert.equal(doc.blocks[0].location.name,title);
+  assert.equal(doc.blocks[0].location.lat,s.posts[0].lat);
+ }
+ assert.equal(demoPlanningView(s,{role:'coordinator',id:'coordinator-2'}).shifts.length,0);
+ assert.equal(demoPlanningView(s,{role:'employee',id:'employee-2'}).shifts[1].postSnapshots[0].name,'Andere post');
+});
+test('activation and authorization: removed posts cannot be adjusted or disclosed and assignments remain valid',()=>{
+ let s=seed();s=newDay(s,'s2','2027-01-16');s=edit(s,'s2','post3','Afwijkende post','Afwijkend');
+ const proposal={id:'s2',postId:'post3',name:'Niet toegestaan',instruction:null};
+ for(const actor of ['employee','coordinator'])assert.throws(()=>command(s,'shift-post',proposal,actor));
+ s=command(s,'staffing-permission',{id:'s2',enabled:true});
+ assert.throws(()=>command(s,'shift-post',proposal,'coordinator'));
+ s=command(s,'shift',{...s.shifts.find(x=>x.id==='s2'),postIds:['post1','post2']});
+ assert.equal(s.shifts.find(x=>x.id==='s2').postOverrides.length,0);
+ assert.throws(()=>command(s,'shift-post',proposal));
+ const scoped=demoPlanningView(s,{role:'coordinator',id:'coordinator-1'});
+ const draft=scoped.shifts.find(x=>x.id==='s2');
+ assert.deepEqual(draft.postSnapshots.map(p=>p.id),['post1','post2']);
+ assert.equal(draft.postSnapshots.some(p=>p.id==='post3'),false);
+ assert.throws(()=>command(s,'shift',{...s.shifts[0],postIds:['post2','post3']}),/toewijzingen/);
+ assert.throws(()=>edit(s,'s1','post1','',null));
+ assert.throws(()=>edit(s,'s1','post1',null,'x'.repeat(1501)));
+ assert.throws(()=>edit(s,'s2','post1',null,null,true));
+ // A deliberately empty instruction is different from inheriting the standard.
+ s=edit(s,'s1','post1',null,'');
+ assert.equal(get(s,'s1').instruction,'');
+ assert.throws(()=>instructionExport(s,{actor:'planner',kind:'post',shiftId:'s1',postId:'post1'}));
+});
+test('stable unique post numbers, legacy normalization and snapshot rebase respect zone constraints',()=>{
+ const legacy=seed();for(const p of legacy.posts)delete p.number;delete legacy.shifts[0].postSnapshots;delete legacy.shifts[0].postOverrides;
+ let s=normalizePlanning(legacy);
+ assert.deepEqual(s.posts.map(p=>p.number),['1','2','3']);
+ assert.deepEqual(s.shifts[0].postSnapshots.map(p=>p.number),['1','2','3']);
+ const template=s.posts[0];
+ assert.throws(()=>command(s,'post',{...template,number:'2'}),/postnummer/);
+ assert.throws(()=>command(s,'post',{...template,id:'new',number:'01'}),/postnummer/);
+ s=command(s,'post',{...template,id:'new',name:'Extra post',number:'4'});
+ assert.equal(s.posts.at(-1).number,'4');
+ s=command(s,'assignment',{...s.assignments.find(a=>a.id==='a4'),postIds:['post1']});
+ s=command(s,'post',{...template,zone:'zuid',name:'Nieuwe naam'});
+ assert.equal(get(s,'s1').zone,'noord');
+ assert.throws(()=>edit(s,'s1','post1',null,null,true),/toewijzingen/);
+ // Changing the published shift must not reset its baseline or overrides.
+ s=edit(s,'s1','post1','Speciale post',null);
+ s=command(s,'shift',{...s.shifts[0],briefing:'Nieuwe dienstbriefing',postIds:['post1','post2','post3','new']});
+ assert.equal(get(s,'s1').name,'Speciale post');
+ assert.equal(shiftBasePosts(s,s.shifts[0])[0].zone,'noord');
+ assert.equal(get(s,'s1','new').number,'4');
+});
