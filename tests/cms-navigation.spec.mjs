@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {initialPlanning} from '../src/lib/portal/planning.mjs';
 const site='http://127.0.0.1:4321/NVO/';
 const token='a'.repeat(64);
 for(const mobile of [false,true])test('CMS menu login, navigation, logout and reload: '+(mobile?'mobile':'desktop'),async({page})=>{
@@ -19,6 +20,10 @@ for(const mobile of [false,true])test('CMS menu login, navigation, logout and re
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(!authorized||route.request().headers()['x-nvo-test-session']!==token)return route.fulfill({status:401,json:{error:'Log opnieuw in.'},headers});
+  const op=route.request().url().split('/').at(-1);
+  if(op==='demo-identities')return route.fulfill({json:{identities:[{id:'admin',label:'Hoofdbeheerder',role:'admin',employeeId:null}]},headers});
+  if(op==='demo-identity-switch')return route.fulfill({json:{token:'fixture-identity-token',expiresAt:Date.now()+900000},headers});
+  if(op==='planning')return route.fulfill({json:{state:initialPlanning(),version:0},headers});
   return route.fulfill({json:{items:[],scanner:false},headers});
  });
  const nav=page.getByRole('navigation',{name:mobile?'Mobiele navigatie':'Hoofdnavigatie'});
@@ -39,6 +44,7 @@ for(const mobile of [false,true])test('CMS menu login, navigation, logout and re
  await expect(page.getByRole('heading',{name:'Websitebeheer',exact:true})).toBeVisible();
  expect(logins).toBe(1);expect(resumes).toBeGreaterThan(0);
  await open();await nav.getByRole('link',{name:'Medewerkersportaal',exact:true}).click();
+ await page.getByRole('button',{name:'Documenten en proefuploads'}).click();
  await expect(page.getByRole('heading',{name:'Oefeninzet'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Post 04 – Calamiteitenroute',exact:false})).toBeVisible();
  await page.locator('#portal-plan').selectOption('vast-01');

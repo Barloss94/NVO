@@ -87,7 +87,7 @@ export function makeHandler(env,fetcher=fetch,push){
    }
    const identity=scoped?await verifyDemoIdentity(env,digest,req.headers.get('x-nvo-demo-identity'),+now):null;
    if(scoped&&(!identity||!await identityEnabled(identity.id)))return json(403,{error:'Selecteer een geldige testidentiteit.'});
-   if(['push-key','push-status','push-subscribe','push-unsubscribe'].includes(operation)){
+   if(['push-key','push-status','push-subscribe','push-unsubscribe','push-test'].includes(operation)){
     if(!scoped)return json(404,{error:'Niet gevonden.'});
     let input={};if(operation!=='push-key'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,4096)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
     const result=await pushService.operation(operation,user,identity,input,now);

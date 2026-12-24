@@ -29,7 +29,7 @@ jobs:
           grep -Ei '^HTTP/[^ ]+ 206' /tmp/range-headers
           grep -Ei '^content-range: bytes 0-127/' /tmp/range-headers
           test "$(wc -c </tmp/range-bytes)" -eq 128
-          npx playwright test tests --reporter=list --workers=1
+          npx playwright test $(find tests -maxdepth 1 -name '*.spec.mjs' ! -name 'cms-*' ! -name 'portal-*' | sort) --reporter=list --workers=1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -38,3 +38,29 @@ jobs:
             test-results/
             npm-audit.json
             /tmp/range-headers
+
+  demo:
+    runs-on: ubuntu-latest
+    env:
+      NVO_PAGES_DEMO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check && npm run build
+      - run: npm install --no-save @playwright/test @axe-core/playwright
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/nvo-demo-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/NVO/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4321/NVO/ >/dev/null
+          npx playwright test tests/cms- tests/portal- --reporter=list --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-demo-test-results
+          path: |
+            test-results/
+            /tmp/nvo-demo-preview.log

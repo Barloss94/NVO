@@ -26,7 +26,7 @@ export default function PortalPushControls({identity,call}:{identity:DemoIdentit
    if(typeof publicKey!=='string')throw Error('Pushmeldingen zijn nog niet beschikbaar.');
    const registration=await navigator.serviceWorker.register(base+'portal-sw.js',{scope:base});
    // wait for this portal's own worker; never use another repository's worker
-   const ready=await navigator.serviceWorker.ready;
+   const ready=await Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('Meldingen konden niet op tijd worden geactiveerd.')),15000))]);
    if(ready.scope!==registration.scope||registration.scope!==location.origin+base)throw Error('Meldingen konden niet worden geactiveerd.');
    const sub=await registration.pushManager.getSubscription()??await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(publicKey)});
    await call('push-subscribe',request(sub.toJSON()));
@@ -42,5 +42,17 @@ export default function PortalPushControls({identity,call}:{identity:DemoIdentit
    setEnabled(false);setMessage('Pushmeldingen voor dit testaccount staan uit.');
   }catch(e){setMessage((e as Error).message);}finally{setBusy(false);}
  };
- return <section className="nvo-card grid gap-2"><h3 className="font-semibold">Aanwezigheidsmeldingen</h3><p className="text-sm">Ontvang check-in- en check-out-herinneringen ook wanneer het proefportaal gesloten is.</p><div><button type="button" className="nvo-button nvo-button--outline" disabled={busy} onClick={()=>void (enabled?disable():enable())}>{busy?'Bezig…':enabled?'Pushmeldingen uitzetten':'Pushmeldingen aanzetten'}</button></div>{message&&<p role="status">{message}</p>}</section>;
+ const testPush=async()=>{
+  if(busy||!enabled)return;setBusy(true);setMessage('');
+  let sub:PushSubscription|null=null;
+  try{
+   const registration=await navigator.serviceWorker.getRegistration(base);
+   sub=registration?.scope===location.origin+base?await registration.pushManager.getSubscription():null;
+   if(!sub){setEnabled(false);throw Error('Zet meldingen voor dit apparaat opnieuw aan.');}
+   const result=await call('push-test',request({endpoint:sub.endpoint}));
+   if(result.accepted!==true)throw Error('Testmelding kon niet worden aangeboden.');
+   setMessage('Testmelding aangeboden aan de pushdienst. Controleer of je de melding op dit apparaat ontvangt.');
+  }catch(e){const status=(e as {status?:number}).status;if(status===409||status===410)setEnabled(false);if(status===410&&sub)await sub.unsubscribe().catch(()=>false);setMessage((e as Error).message);}finally{setBusy(false);}
+ };
+ return <section className="nvo-card grid gap-2"><h3 className="font-semibold">Aanwezigheidsmeldingen</h3><p className="text-sm">Ontvang check-in- en check-out-herinneringen ook wanneer het proefportaal gesloten is.</p><div className="flex flex-wrap gap-2"><button type="button" className="nvo-button nvo-button--outline" disabled={busy} onClick={()=>void (enabled?disable():enable())}>{busy?'Bezig…':enabled?'Pushmeldingen uitzetten':'Pushmeldingen aanzetten'}</button>{enabled&&<button type="button" className="nvo-button nvo-button--outline" disabled={busy} onClick={()=>void testPush()}>Testmelding versturen</button>}</div>{message&&<p role="status">{message}</p>}</section>;
 }

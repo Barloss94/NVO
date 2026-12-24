@@ -1,40 +1,71 @@
 import {test,expect} from '@playwright/test';
-import {initialPlanning,applyPlanning,instructionExport} from '../src/lib/portal/planning.mjs';
+import {makeHandler} from '../portal/edge/handler.mjs';
+import {listDemoIdentities} from '../portal/edge/demo-identities.mjs';
+import {initialPlanning} from '../src/lib/portal/planning.mjs';
 for(const width of [390,1440])test('Planning roles, post assignment and navigation '+width,async({page})=>{
+ test.setTimeout(120000);
  await page.setViewportSize({width,height:900});
- let state=initialPlanning(),version=0,authorized=false;
+ let state=initialPlanning(),version=0,authorized=false,logins=0;
+ state.shifts[0].coordinator='m7';
+ const env={NVO_PORTAL_TEST_IDENTITIES:'true',SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'unrealistic-browser-fixture-key-abcdef012345'};
+ const identities=listDemoIdentities(env),registry=identities.map(i=>({id:i.id,role:i.role,employee_id:i.employeeId,enabled:true}));
+ const handler=makeHandler(env,async(url,opts)=>{
+  const u=new URL(url),table=u.pathname.split('/rest/v1/')[1];
+  if(table==='nvo_cms_test_sessions')return Response.json([{user_id:'parent',last_seen:new Date(Date.now()-1000).toISOString()}]);
+  if(table==='nvo_cms_members'||table==='nvo_portal_demo_uploads')return Response.json([]);
+  if(table==='nvo_portal_demo_identities')return Response.json(registry.filter(r=>r.enabled&&(!u.searchParams.get('id')||u.searchParams.get('id')==='eq.'+r.id)));
+  if(table==='rpc/nvo_cms_rate')return Response.json(true);
+  if(table==='nvo_portal_demo_planning'){
+   if(opts.method==='PATCH'){if(u.searchParams.get('version')!=='eq.'+version)return Response.json([]);const data=JSON.parse(opts.body);state=data.state;version=data.version;return Response.json([data]);}
+   return Response.json([{state,version}]);
+  }
+  throw Error('Unexpected '+table);
+ });
  const token='a'.repeat(64),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
  await page.route('**/functions/v1/nvo-cms-test/**',async route=>{
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
   const op=route.request().url().split('/').at(-1);
-  if(op==='login'){authorized=true;return route.fulfill({json:{role:'demo-admin',testToken:token},headers});}
+  if(op==='login'){authorized=true;logins++;return route.fulfill({json:{role:'demo-admin',testToken:token},headers});}
   return route.fulfill({status:authorized?200:401,json:{role:'demo-admin',expiresAt:new Date(Date.now()+3600000).toISOString()},headers});
  });
  await page.route('**/functions/v1/nvo-portal-demo/**',async route=>{
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(!authorized||route.request().headers()['x-nvo-test-session']!==token)return route.fulfill({status:401,headers,json:{error:'Log opnieuw in.'}});
-  const op=route.request().url().split('/').at(-1);
-  if(op==='list')return route.fulfill({headers,json:{items:[],scanner:false}});
-  if(op==='planning-export'){return route.fulfill({headers,json:{version,document:instructionExport(state,route.request().postDataJSON())}});}
-  if(op==='planning-change'){const data=route.request().postDataJSON();if(data.version!==version)return route.fulfill({status:409,headers,json:{error:'Versie gewijzigd'}});state=applyPlanning(state,data.command);version++;}
-  return route.fulfill({headers,json:{state,version}});
+  const req=route.request(),body=req.postData();
+  const response=await handler(new Request(req.url(),{method:req.method(),headers:{...req.headers(),origin:'https://barloss94.github.io'},...(body?{body}:{})}));
+  return route.fulfill({status:response.status,headers:{...headers,'content-type':'application/json'},body:await response.text()});
  });
  await page.goto('http://127.0.0.1:4321/NVO/medewerkersportaal/');
  await page.getByLabel('Wachtwoord').fill('browser-fixture');
  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
- await page.getByRole('button',{name:'Planning',exact:true}).click();
+ const switchTo=async id=>{
+  await page.getByLabel('Testaccount').selectOption(id);
+  const label=identities.find(i=>i.id===id).label;await expect(page.getByText('Je bekijkt de planning als '+label+'.',{exact:true})).toBeVisible();
+ };
+ await expect(page.getByLabel('Testaccount').locator('option[value]:not([value=""])')).toHaveCount(10);
+ await switchTo('planner');
  await expect(page.getByRole('heading',{name:'Dienstbezetting'})).toBeVisible();
  await page.getByLabel('Fictieve inhuurpartij').fill('Oefenpartner');
  await page.getByRole('button',{name:'Inhuurplaats toevoegen'}).click();
  await expect(page.getByText('Inhuurmedewerker (naam nog onbekend)')).toBeVisible();
- await page.getByRole('button',{name:'Medewerker',exact:true}).click();
+ await switchTo('employee-1');
+ await expect(page.getByRole('heading',{name:'Dienstbezetting'})).toHaveCount(0);
  await page.getByRole('button',{name:'Inchecken',exact:true}).click();
  await expect(page.getByRole('button',{name:'Uitchecken',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Uitchecken',exact:true}).click();
  await expect(page.getByText('Uitgecheckt',{exact:true})).toBeVisible();
+ await page.getByLabel('Datum en tijd incident').fill('2026-01-15T12:00');
+ await page.getByLabel('Type incident').selectOption('veiligheid');
+ await page.getByLabel('Omschrijving',{exact:true}).fill('Fictieve browsertestmelding');
+ await page.getByRole('button',{name:'Incidentmelding versturen'}).click();
+ await expect(page.getByText('Incidentmelding opgeslagen.',{exact:true})).toBeVisible();
+ expect(state.incidents[0].reporter).toBe('m1');
  await page.reload();
- await page.getByRole('button',{name:'Planning',exact:true}).click();
- await page.getByRole('button',{name:'Coördinator',exact:true}).click();
+ await switchTo('coordinator-1');
+ await expect(page.getByRole('heading',{name:'Mijn dienst',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Inchecken',exact:true}).click();
+ await page.getByRole('button',{name:'Uitchecken',exact:true}).click();
+ await expect(page.getByTestId('attendance-status-m7')).toHaveText('Uitgecheckt');
  const arrival=page.locator('section.nvo-card > article').filter({hasText:'Inhuurmedewerker (naam nog onbekend)'});
  await arrival.getByRole('button',{name:'Aankomsttijd registreren'}).click();
  await arrival.getByLabel('Volledige naam (fictief)').fill('Proefpersoon');
@@ -57,17 +88,20 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await expect(page.getByLabel('Welke instructie?').locator('option[value="dienst"]')).toHaveCount(0);
  await page.getByLabel('Welke instructie?').selectOption('post');
  const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'PDF downloaden'}).click();const downloaded=await downloading;expect(downloaded.suggestedFilename()).toMatch(/NVO-post-v/);
- await page.getByRole('button',{name:'Medewerker',exact:true}).click();
- await page.getByLabel('Oefenmedewerker').selectOption('m2');
+ await switchTo('employee-2');
+ await expect(page.getByText('Fictieve browsertestmelding')).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'02 – Parkeerterrein'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'01 – Hoofdingang'})).toHaveCount(0);
  await page.getByLabel('Voorkeursnavigatie').selectOption('waze');
  await expect(page.getByRole('link',{name:'Navigeer naar post'})).toHaveAttribute('href',/waze\.com.*52\.38932/);
- await page.getByLabel('Oefenmedewerker').selectOption('m3');
+ await switchTo('employee-3');
  await expect(page.getByRole('link',{name:'Navigeer naar post'})).toHaveCount(3);
  await page.reload();
- await page.getByRole('button',{name:'Planning',exact:true}).click();
+ await switchTo('planner');
  await expect(page.getByRole('heading',{name:'Dienstbezetting'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Incidentmeldingen'})).toBeVisible();
+ await page.getByText(/veiligheid · Proefevenement/).click();
+ await expect(page.getByText('Fictieve browsertestmelding')).toBeVisible();
  await expect(page.getByText('Vaste / meerdere posten · 02 – Parkeerterrein')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.getByRole('button',{name:'Diensten',exact:true}).click();
@@ -84,10 +118,10 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await page.getByRole('button',{name:'Toewijzing opslaan'}).click();
  await page.getByRole('button',{name:'Dienst vrijgeven'}).click();
  await expect(page.getByText('Planning opgeslagen in de afgeschermde proefomgeving.')).toBeVisible();
- await page.getByRole('button',{name:'Medewerker',exact:true}).click();
- await page.getByLabel('Oefenmedewerker').selectOption('m5');
+ await switchTo('employee-5');
  await expect(page.getByRole('link',{name:'Navigeer naar meldlocatie'})).toBeVisible();
  await expect(page.getByRole('link',{name:'Navigeer naar post'})).toHaveCount(0);
  await expect(page.getByText(/Coördinator:/)).toHaveCount(0);
  await expect(page.getByText('Dagbriefing',{exact:true})).toHaveCount(0);
+ expect(logins).toBe(1);
 });

@@ -2,7 +2,7 @@ name: Publish approved NVO demonstration
 on:
   push:
     branches: [main]
-    paths: ['src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/lib/portal/**','portal/edge/**']
+    paths: ['src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/components/PortalPushControls.tsx','public/medewerkersportaal/**','src/lib/portal/**','portal/edge/**']
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:

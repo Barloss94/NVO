@@ -45,6 +45,23 @@ export function makeDemoPush(env,db,push){
     const [existing]=await db(path+'&expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=endpoint_hash');
     return {status:200,subscribed:!!existing};
    }
+   if(operation==='push-test'){
+    const [existing]=await db(path+'&expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=subscription');
+    if(!validPushSubscription(existing?.subscription)||existing.subscription.endpoint!==endpoint)return {status:409,error:'Meldingen zijn voor dit apparaat niet actief. Zet ze opnieuw aan.'};
+    const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-push-test:'+user,p_limit:3,p_seconds:60})});
+    if(allowed!==true)return {status:429,error:'Maximaal drie testmeldingen per minuut.'};
+    const vapid=await keys(row),key=await sha256('test:'+crypto.randomUUID());
+    try{
+     await push.sendNotification(existing.subscription,JSON.stringify({title:'NVO proefportaal · '+identity.label,body:'Testmelding: jouw aanwezigheidsmeldingen zijn ingeschakeld. Dit is geen dienstherinnering.',tag:'nvo-'+key.slice(0,24)}),{TTL:60,urgency:'high',topic:key.slice(0,32),timeout:5000,vapidDetails:{subject:'mailto:info@nvo.academy',publicKey:vapid.publicKey,privateKey:vapid.privateKey}});
+     return {status:200,accepted:true};
+    }catch(error){
+     if([404,410].includes(error?.statusCode)){
+      await db(path,{method:'DELETE',headers:{Prefer:'return=minimal'}});
+      return {status:410,error:'Dit pushabonnement is verlopen. Zet meldingen opnieuw aan.'};
+     }
+     return {status:503,error:'Testmelding kon niet worden aangeboden. Probeer het later opnieuw.'};
+    }
+   }
    if(operation==='push-unsubscribe'){await db(path,{method:'DELETE',headers:{Prefer:'return=minimal'}});return {status:200,subscribed:false};}
    if(operation!=='push-subscribe'||!validPushSubscription(input))return {status:400,error:'Ongeldige pushregistratie.'};
    const list=await db(subTable+'?'+userQuery(user)+identityQuery(identity.id)+'&expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=endpoint_hash&limit=10');

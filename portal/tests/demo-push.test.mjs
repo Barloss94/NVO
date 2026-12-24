@@ -74,3 +74,31 @@ test('background delivery has a five minute grace window and never sends obsolet
  assert.equal(duePushReminders(state,'m1',now).length,1);
  assert.equal(duePushReminders(state,'m1',now+300000).length,0);
 });
+test('direct push test is limited to the exact registered device and identity, rate limited and never changes planning',async()=>{
+ const config={enabled:true,vapid_public:'public-test',vapid_private:'private-test'};
+ const now=new Date('2027-01-15T10:30:00Z');
+ let existing=true,allowed=true,fail=false,deleted=false,sent=0;
+ const hash=await sha256(subscription.endpoint);
+ const db=async(path,opts={})=>{
+  if(path.startsWith('nvo_portal_demo_push_config'))return [config];
+  if(path.startsWith('rpc/nvo_cms_rate')){
+   assert.deepEqual(JSON.parse(opts.body),{p_key:'nvo-portal-demo-push-test:parent',p_limit:3,p_seconds:60});
+   return allowed;
+  }
+  assert.ok(path.startsWith('nvo_portal_demo_push_subscriptions?user_id=eq.parent&identity_id=eq.employee-1&endpoint_hash=eq.'+hash));
+  if(opts.method==='DELETE'){deleted=true;existing=false;return null;}
+  return existing?[{subscription}]:[];
+ };
+ const service=makeDemoPush(env,db,{sendNotification:async(sub,payload,opts)=>{
+  sent++;assert.equal(sub.endpoint,subscription.endpoint);assert.match(JSON.parse(payload).body,/Testmelding/);assert.match(JSON.parse(payload).tag,/^nvo-[a-f0-9]{24}$/);assert.equal(opts.TTL,60);
+  if(fail)throw Object.assign(Error('Gone'),{statusCode:410});
+ }});
+ assert.equal((await service.operation('push-test','parent',{id:'admin'},{endpoint:subscription.endpoint},now)).status,403);
+ assert.equal((await service.operation('push-test','parent',identity,{endpoint:'https://localhost/a'},now)).status,400);
+ existing=false;assert.equal((await service.operation('push-test','parent',identity,{endpoint:subscription.endpoint},now)).status,409);
+ existing=true;allowed=false;assert.equal((await service.operation('push-test','parent',identity,{endpoint:subscription.endpoint},now)).status,429);
+ assert.equal(sent,0);
+ allowed=true;assert.equal((await service.operation('push-test','parent',identity,{endpoint:subscription.endpoint},now)).accepted,true);
+ fail=true;assert.equal((await service.operation('push-test','parent',identity,{endpoint:subscription.endpoint},now)).status,410);
+ assert.equal(deleted,true);assert.equal(sent,2);
+});

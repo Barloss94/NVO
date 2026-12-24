@@ -5,6 +5,8 @@
 - Het portaal controleert plaatselijke herinneringen één keer per minuut. Serverpush is opt-in per identiteit en browser, maximaal 30 dagen; serverdatum/tijd en Europe/Amsterdam worden gebruikt. De cron draait eenmaal per minuut en doet geen HTTP-verzoek zonder actieve abonnementen. Een verlopen herinnering (>5 minuten) wordt niet alsnog als push verzonden; de openstaande registratie blijft zichtbaar in het portaal, ook na 24 uur. Een claim voorkomt dubbele verzending; een externe mislukte verzending wordt geregistreerd.
 - Alleen de testfunctie en de service worker onder `https://barloss94.github.io/NVO/medewerkersportaal/` ondersteunen deze proef. Browserondersteuning en toestemming zijn verplicht. Geen echte persoonsgegevens in de proef.
 
+Voor een daadwerkelijke ontvangtest: schakel meldingen in bij een medewerker of coördinator en gebruik **Testmelding versturen**. Dit verstuurt een herkenbare testmelding uitsluitend naar het geregistreerde apparaat van die identiteit; maximaal drie per minuut per oudersessie/account. De API bevestigt het aanbieden aan de pushdienst, niet de ontvangst op het apparaat.
+
 ## Uitschakelen vóór productie
 1. Zet `NVO_PORTAL_DEMO_DISABLED=true` en `NVO_CMS_TEST_DISABLED=true` op de proefomgeving; de server weigert dan ook reminderjobs en eerder uitgegeven testtokens. Productieactivatie `NVO_CMS_ENABLED=true` blokkeert eveneens de proef.
 2. Zet `enabled=false` in `nvo_portal_demo_push_config` en in alle `nvo_portal_demo_identities`. Stop beide cronjobs (zie `db/demo-push-cron.sql`). Er worden geen aparte Auth-gebruikers verwijderd.
