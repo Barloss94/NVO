@@ -2,7 +2,7 @@ name: Publish approved NVO demonstration
 on:
   push:
     branches: [main]
-    paths: ['src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/components/PortalPushControls.tsx','public/medewerkersportaal/**','src/lib/portal/**','portal/edge/**']
+    paths: ['package.json','package-lock.json','scripts/svg-optimizer-test.mjs','.github/workflows/nvo-demo-publication.yml','src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/components/PortalPushControls.tsx','public/medewerkersportaal/**','src/lib/portal/**','portal/edge/**']
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
@@ -50,6 +50,8 @@ jobs:
           NVO_DEMO_CONTENT_SNAPSHOT: ${{ runner.temp }}/demo.json
           DEMO_RELEASE: ${{ steps.snapshot.outputs.release }}
         run: |
+          npm audit --audit-level=low
+          node --test scripts/svg-optimizer-test.mjs
           npm run check
           npm run build
           node scripts/prepare-pages-demo.mjs
