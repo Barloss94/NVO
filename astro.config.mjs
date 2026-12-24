@@ -9,7 +9,10 @@ const portalRoutes = {
   hooks: {
     'astro:config:setup': ({injectRoute}) => {
       injectRoute({pattern:'/medewerkersportaal',entrypoint:pagesDemo?'./src/portal-routes/demo.astro':'./src/portal-routes/inactive.astro'});
-      if(pagesDemo) injectRoute({pattern:'/medewerkersportaal/portal-sw.js',entrypoint:'./src/portal-routes/portal-sw.ts'});
+      if(pagesDemo) {
+        injectRoute({pattern:'/medewerkersportaal/portal-sw.js',entrypoint:'./src/portal-routes/portal-sw.ts'});
+        injectRoute({pattern:'/navigatietest',entrypoint:'./src/portal-routes/navigation-demo.astro'});
+      }
     },
   },
 };

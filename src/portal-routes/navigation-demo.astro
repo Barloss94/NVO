@@ -1,14 +1,13 @@
 ---
-import Base from '../../layouts/Base.astro';
-import Logo from '../../components/Logo.astro';
-import {testPosts,testApps} from '../../lib/portal/navigation-test.mjs';
-const demo=import.meta.env.BASE_URL.replace(/\/$/,'')==='/NVO';
+import Base from '../layouts/Base.astro';
+import Logo from '../components/Logo.astro';
+import {testPosts,testApps} from '../lib/portal/navigation-test.mjs';
 const base=import.meta.env.BASE_URL.replace(/\/$/,'');
 ---
 <Base title="NVO navigatietest" demo={true}>
- <header class="bg-nvo-navy text-white"><div class="nvo-container flex gap-4 items-center justify-between py-4"><a href={base+'/'} aria-label="NVO home"><Logo variant="dark" class="w-36"/></a><span class="text-sm">Navigatietest</span></div></header>
+ <header class="bg-nvo-navy text-white"><div class="nvo-container flex gap-4 items-center justify-between py-4"><a href={base+'/'} aria-label="NVO home"><Logo variant="dark" class="w-36"/></a><span class="text-sm">Navigatietest</span></div><p class="demo-notice">Voorbeeldwebsite · fictieve locaties, geen echte inzet</p></header>
  <main id="main" class="nvo-container py-8 max-w-3xl grid gap-5">
- {demo?<><div><h1 class="text-3xl md:text-4xl">Navigeer naar een proefpost</h1><p class="mt-2">Test op je telefoon of de juiste app en bestemming worden geopend. Dit zijn fictieve postlocaties, geen echte inzet. Je hoeft nergens heen te rijden.</p></div>
+ <div><h1 class="text-3xl md:text-4xl">Navigeer naar een proefpost</h1><p class="mt-2">Test op je telefoon of de juiste app en bestemming worden geopend. Dit zijn fictieve postlocaties, geen echte inzet. Je hoeft nergens heen te rijden.</p></div>
  <section class="nvo-card grid gap-4">
   <h2 class="text-xl">1. Kies een proefpost</h2>
   <div class="grid sm:grid-cols-2 gap-3" role="group" aria-label="Proefposten">
@@ -33,11 +32,11 @@ const base=import.meta.env.BASE_URL.replace(/\/$/,'');
   <select id="test-result" class="border rounded-lg p-3"><option value="">Selecteer resultaat</option><option>App opent en juiste bestemming verschijnt</option><option>App opent, maar bestemming ontbreekt of is onjuist</option><option>App opent niet</option><option>Browser biedt alternatief aan</option></select>
   <button type="button" id="copy-report" class="nvo-button nvo-button--outline">Testresultaat kopiëren</button><p id="report-status" role="status" class="text-sm"></p>
   <p class="text-sm">Plak het resultaat in onze chat. Deze pagina verzendt geen testresultaten en vraagt geen locatiegegevens op.</p>
- </section></>:<p>Deze tijdelijke test is uitsluitend beschikbaar via de GitHub-proefwebsite.</p>}
+ </section>
  </main>
 </Base>
 <script>
- import {navigationLinks,testPosts,testApps} from '../../lib/portal/navigation-test.mjs';
+ import {navigationLinks,testPosts,testApps} from '../lib/portal/navigation-test.mjs';
  function setup(){
   const root=document.querySelector('#chosen-post');if(!root)return;
   const page=new URL(location.href);
@@ -70,6 +69,7 @@ const base=import.meta.env.BASE_URL.replace(/\/$/,'');
  document.addEventListener('astro:page-load',setup);
 </script>
 <style>
+ .demo-notice{margin:0;padding:.3rem .6rem;text-align:center;background:#142b3d;color:#fff;font-size:.75rem;line-height:1.35;border-top:1px solid #ffffff33}
  .test-post[aria-pressed="true"]{border:2px solid #008080;background:#e7f4f4;color:#142b3d}
  [hidden]{display:none!important}
  .nvo-button{white-space:normal;text-align:left}
