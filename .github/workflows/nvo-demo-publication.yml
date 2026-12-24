@@ -1,5 +1,8 @@
 name: Publish approved NVO demonstration
 on:
+  push:
+    branches: [main]
+    paths: ['src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/lib/portal/**','portal/edge/**']
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
@@ -38,7 +41,7 @@ jobs:
         run: |
           id=$(node scripts/fetch-demo-publication.mjs "$RUNNER_TEMP/demo.json")
           old=$(curl -fsS --max-time 15 https://barloss94.github.io/NVO/demo-release.json | jq -r '.id' || true)
-          if [ "$id" != "$old" ] || [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ]; then
+          if [ "$id" != "$old" ] || [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ] || [ "$GITHUB_EVENT_NAME" = 'push' ]; then
             echo "release=$id" >> "$GITHUB_OUTPUT"
           fi
       - name: Build and verify public demonstration
@@ -53,7 +56,7 @@ jobs:
           node scripts/security-scan.mjs
           test -f dist/beheer/voorbeelden/index.json
           grep -q 'data-pages-demo="true"' dist/index.html
-          jq -n --arg id "$DEMO_RELEASE" '{id:$id}' > dist/demo-release.json
+          jq -n --arg id "$DEMO_RELEASE" --arg source "$GITHUB_SHA" '{id:$id,source:$source}' > dist/demo-release.json
       - uses: actions/upload-pages-artifact@v3
         if: steps.snapshot.outputs.release != ''
         with:

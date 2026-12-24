@@ -3,7 +3,7 @@ export function bindDemoPlanningCommand(identity,command){
  if(!identity||!command||typeof command!=='object')throw Error('Geen bevoegdheid.');
  const {id,role}=identity;
  const value=command.value;
- if(role==='planner'&&id==='planner')return {...command,actor:'planner',employee:undefined,coordinator:undefined};
+ if((role==='planner'&&id==='planner'||role==='admin'&&id==='admin'))return {...command,actor:'planner',employee:undefined,coordinator:undefined};
  const employee=role==='employee'&&/^employee-[1-6]$/.test(id)?'m'+id.slice(-1):role==='coordinator'&&/^coordinator-[12]$/.test(id)?'m'+(6+Number(id.slice(-1))):null;
  if(!employee)throw Error('Geen planningsbevoegdheid.');
  const own=['check-in','check-out'].includes(command.kind);

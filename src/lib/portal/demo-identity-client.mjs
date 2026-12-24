@@ -1,30 +1,32 @@
-// request(operation, body) must use the existing authenticated portal transport.
+// All requests use an authenticated parent session. Bind each operation to its original identity.
 export function createDemoIdentityClient(request,clock=Date.now){
- let current=null,pending=null,generation=0;
+ let current=null,pending=null,generation=0,switching=false;
  async function select(id){
   const revision=++generation;
-  const result=await request('demo-identity-switch',{id});
-  if(typeof result?.token!=='string'||!Number.isFinite(result.expiresAt)||result.expiresAt<=clock())throw Error('Ongeldige testsessie');
-  if(revision!==generation)throw Error('Testidentiteit gewijzigd');
-  current={id,token:result.token,expiresAt:result.expiresAt};
-  return {...current};
+  switching=true;
+  try{
+   const result=await request('demo-identity-switch',{id});
+   if(typeof result?.token!=='string'||!Number.isFinite(result.expiresAt)||result.expiresAt<=clock())throw Error('Ongeldige testsessie');
+   if(revision!==generation)throw Error('Testidentiteit gewijzigd');
+   current={id,token:result.token,expiresAt:result.expiresAt};
+   return {...current};
+  }finally{if(revision===generation)switching=false;}
  }
  return {
   async list(){return (await request('demo-identities',{})).identities;},
   select,
   current(){return current?{...current}:null;},
-  clear(){generation++;current=null;pending=null;},
-  async token(){
-   if(!current)throw Error('Selecteer een testidentiteit');
-   if(current.expiresAt-clock()>60000)return current.token;
-   if(!pending){
-    const id=current.id;
+  clear(){generation++;current=null;pending=null;switching=false;},
+  async token(id=current?.id){
+   if(!current||current.id!==id||switching&&pending?.id!==id)throw Error('Testidentiteit gewijzigd');
+   if(current.expiresAt-clock()>60000&&!switching)return current.token;
+   if(!pending||pending.id!==id){
     const task=select(id);
-    pending=task;
-    task.finally(()=>{if(pending===task)pending=null;}).catch(()=>{});
+    const entry={id,task};pending=entry;
+    task.finally(()=>{if(pending===entry)pending=null;}).catch(()=>{});
    }
-   const renewed=await pending;
-   if(current?.token!==renewed.token)throw Error('Testidentiteit gewijzigd');
+   const renewed=await pending.task;
+   if(current?.id!==id||current?.token!==renewed.token||switching)throw Error('Testidentiteit gewijzigd');
    return renewed.token;
   }
  };

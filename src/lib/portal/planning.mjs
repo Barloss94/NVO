@@ -59,10 +59,10 @@ export function postScope(state,assignment){
  const all=state.posts.filter(p=>p.project===shift.project&&shift.postIds.includes(p.id));
  return all.filter(p=>assignment.mode==='flex'||assignment.mode==='restricted'&&p.zone===assignment.zone||assignment.mode==='fixed'&&assignment.postIds.includes(p.id));
 }
-export function employeeView(state,employee){
+export function employeeView(state,employee,supervise=true){
  return state.shifts.filter(s=>s.status==='published'&&validMeeting(s.meeting)&&(s.coordinator===employee||state.assignments.some(a=>a.shift===s.id&&a.employee===employee))).map(s=>{
  const a=state.assignments.find(a=>a.shift===s.id&&a.employee===employee);
- const posts=s.coordinator===employee?state.posts.filter(p=>p.project===s.project&&s.postIds.includes(p.id)):a?postScope(state,a):[];
+ const posts=supervise&&s.coordinator===employee?state.posts.filter(p=>p.project===s.project&&s.postIds.includes(p.id)):a?postScope(state,a):[];
  const project=lookup(state.projects,s.project);
  return {shift:s,project,assignment:a??null,posts,documents:[{id:'project-'+project.id,title:'Projectbriefing',text:project.briefing},{id:'shift-'+s.id,title:'Dagbriefing',text:s.briefing},...posts.map(p=>({id:'instruction-'+p.id,title:'Postinstructie '+p.name,text:p.instruction}))].filter(d=>d.text?.trim())};
  });

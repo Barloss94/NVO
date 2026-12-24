@@ -1,5 +1,8 @@
 name: Medewerkersportaal - documentroutes
 on:
+  push:
+    branches: [main]
+    paths: ['portal/**','src/lib/portal/**','src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx']
   pull_request:
     paths: ['portal/**','src/lib/portal/**','src/components/PortalDemo.tsx','src/pages/medewerkersportaal/**','src/components/Navigation.astro','.github/workflows/portal-demo.yml']
 permissions:
@@ -13,6 +16,6 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - run: node --test portal/tests/*.test.mjs
+      - run: node --test portal/tests/*.test.mjs portal/edge/*.test.mjs
       - run: python3 -m py_compile portal/scanner/server.py
       - run: npm run check

@@ -7,7 +7,7 @@ export function demoPlanningView(state,identity){
  const employee=identity.role==='employee'&&/^employee-[1-6]$/.test(identity.id);
  if(!coordinator&&!employee)throw Error('Geen bevoegdheid.');
  const person='m'+(coordinator?6+Number(identity.id.slice(-1)):Number(identity.id.slice(-1)));
- const views=employeeView(state,person);
+ const views=employeeView(state,person,coordinator);
  const shifts=views.map(v=>v.shift);
  const ids=new Set(shifts.map(s=>s.id));
  const projects=[...new Map(views.map(v=>[v.project.id,v.project])).values()];
