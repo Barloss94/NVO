@@ -1,0 +1,8 @@
+---
+import Base from '../layouts/Base.astro';
+import Navigation from '../components/Navigation.astro';
+import PortalDemo from '../components/PortalDemo';
+---
+<Base title="Medewerkersportaal" demo={true}>
+ <Navigation/><main id="main" class="pb-24 lg:pb-10"><PortalDemo client:load/></main>
+</Base>

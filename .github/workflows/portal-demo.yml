@@ -2,9 +2,9 @@ name: Medewerkersportaal - documentroutes
 on:
   push:
     branches: [main]
-    paths: ['portal/**','src/lib/portal/**','src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/components/PortalPushControls.tsx','tests/portal-planning.spec.mjs','public/medewerkersportaal/**','.github/workflows/portal-demo.yml']
+    paths: ['portal/**','src/portal-routes/**','astro.config.mjs','scripts/verify-portal-build.mjs','src/lib/portal/**','src/components/PortalDemo.tsx','src/components/PortalPlanning.tsx','src/components/DemoIdentitySwitcher.tsx','src/components/PortalPushControls.tsx','tests/portal-planning.spec.mjs','public/medewerkersportaal/**','.github/workflows/portal-demo.yml']
   pull_request:
-    paths: ['portal/**','src/lib/portal/**','src/components/PortalDemo.tsx','src/pages/medewerkersportaal/**','src/components/Navigation.astro','.github/workflows/portal-demo.yml']
+    paths: ['portal/**','src/portal-routes/**','astro.config.mjs','scripts/verify-portal-build.mjs','src/lib/portal/**','src/components/PortalDemo.tsx','src/pages/medewerkersportaal/**','src/components/Navigation.astro','.github/workflows/portal-demo.yml']
 permissions:
   contents: read
 jobs:
