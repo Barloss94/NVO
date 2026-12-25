@@ -76,7 +76,7 @@ for(const width of [390,1440])test('A03: open functions, interest and planner se
  await availability.getByRole('button',{name:'Afwijking toevoegen'}).click();
  const exception=availability.getByRole('group',{name:'Afwijking 1'});
  await exception.getByLabel('Datum',{exact:true}).fill(openDate);
- await exception.getByLabel('Status',{exact:true}).selectOption('available');
+ await exception.getByRole('combobox',{name:'Status',exact:true}).selectOption('available');
  await availability.getByRole('button',{name:'Beschikbaarheid opslaan'}).click();
  await expect(availability.getByText('Beschikbaarheid opgeslagen.')).toBeVisible();
  await switchTo('coordinator-1');
