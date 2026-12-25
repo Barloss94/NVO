@@ -57,6 +57,7 @@ for(const width of [390,1440])test('A04: personnel requests, private review and 
  await expect(panel().getByText('Extra personeel · Verkeersregelaar · 2 gevraagd',{exact:true})).toBeVisible();
  expect(state.assignments).toHaveLength(4);
  await panel().getByRole('button',{name:'Verzoek intrekken'}).click();
+ await expect(panel()).toHaveCount(1);
  await expect(panel().getByTestId('personnel-empty')).toHaveText('Geen openstaande verzoeken.');
  await expect.poll(()=>state.personnelRequests.requests[0].status).toBe('withdrawn');
  await form.getByLabel('Soort verzoek').selectOption('specific');
