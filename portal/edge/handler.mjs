@@ -4,6 +4,7 @@ import {bindDemoPlanningCommand} from './demo-planning-authority.mjs';
 import {registeredDemoIdentity,demoIdentitiesEnabled} from './demo-identities.mjs';
 import {issueDemoIdentity,verifyDemoIdentity} from './demo-identity-session.mjs';
 import {initialPlanning,applyPlanning,normalizePlanning,instructionExport} from '../../src/lib/portal/planning.mjs';
+import {initialWorkforce,normalizeWorkforce,workforceCommands,applyWorkforceCommand,enforceWorkforceTransition} from '../../src/lib/portal/workforce-workflow.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session,x-nvo-demo-identity','Vary':'Origin'};
@@ -99,6 +100,10 @@ export function makeHandler(env,fetcher=fetch,push){
     const seed=initialPlanning();
     if(scoped)seed.shifts[0].coordinator='m7';
     const version=row?.version??0,state=normalizePlanning(row?.state??seed);
+    const workforceEnabled=scoped&&env.NVO_PORTAL_WORKFORCE_TEST==='true';
+    // Never let an unscoped or disabled deployment bypass a previously active gate.
+    if(state.workforce&&!workforceEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
+    if(workforceEnabled){state.workforce??=initialWorkforce();normalizeWorkforce(state,now);}
     const visible=s=>scoped?demoPlanningView(s,identity):s;
     if(operation==='planning')return json(200,{version,state:visible(state)});
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
@@ -109,7 +114,16 @@ export function makeHandler(env,fetcher=fetch,push){
     if(input?.version!==version)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});
-    let next;try{next=applyPlanning(state,scoped?bindDemoPlanningCommand(identity,input.command):input.command,now);}catch(e){return json(400,{error:e.message});}
+    let next;try{
+     const command=scoped?bindDemoPlanningCommand(identity,input.command):input.command;
+     if(workforceCommands.includes(command.kind)){
+      if(!workforceEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
+      next=applyWorkforceCommand(state,command,now);
+     }else{
+      next=applyPlanning(state,command,now);
+      if(workforceEnabled)enforceWorkforceTransition(state,next,command,now);
+     }
+    }catch(e){return json(400,{error:e.message});}
     const data={version:version+1,state:next,updated_at:now.toISOString()};
     if(row){
      const rows=await db(path+'&version=eq.'+version,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(data)});

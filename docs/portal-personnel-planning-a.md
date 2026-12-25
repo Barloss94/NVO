@@ -139,3 +139,32 @@ geteste module, terug te draaien. Geen fictieve contractgegevens als echte data.
 
 Tot de integratie en juridische configuratie gereed zijn, mag het nieuwe
 domeinmodel niet worden aangemerkt als een werkende/volledige A01 op de demo.
+
+### A01 – geïntegreerde ontwikkelproef
+
+De extra serverfunctionaliteit is uitsluitend beschikbaar via de bestaande,
+geverifieerde proefidentiteiten met `NVO_PORTAL_WORKFORCE_TEST=true` op de
+server. De normale demo blijft ongewijzigd zolang die instelling uit staat.
+Een reeds opgeslagen proefregister kan niet worden omzeild door de instelling
+uit te zetten; daarvoor is eerst een gecontroleerde herstelactie nodig.
+
+Eigen standaardweek, datumafwijkingen, vakantie, overleg via het portaal of
+geregistreerd telefonisch/persoonlijk overleg, betwisting en persoonlijke
+meldingen worden in dezelfde versiebeveiligde proefwerkruimte opgeslagen.
+Alleen de planner/directie krijgt het register. Coördinatoren behouden
+personeelsverzoeken, zonder voorafgaande delegatie of inzage in beschikbaarheid.
+Bestaande toewijzingen verdwijnen nooit automatisch bij gewijzigde
+beschikbaarheid of vastgestelde vakantie.
+
+De wettelijke beslistermijn is hier uitsluitend een nominale kalenderproef
+(Amsterdam, ontvangst + 14 kalenderdagen tot einde dag), zonder definitieve
+cao-/contract-/wettelijke uitzonderingsconfiguratie. Automatische vaststelling
+wordt afgeleid bij het inlezen; de volgende succesvolle wijziging slaat ook
+die afgeleide status op. Actuele juridische uitvoerbaarheid wordt in de
+proef expliciet als fictieve beoordeling vastgelegd; geen productieacceptatie.
+Werkelijke pushaflevering en termijnherinneringen volgen in A06. De proef is
+niet geschikt voor echte personeelsgegevens of definitieve inzetbeslissingen.
+
+Verificatie: `node --test portal/tests/*.test.mjs portal/edge/*.test.mjs`,
+`npm run check`, demo-build en `tests/portal-workforce.spec.mjs` (390 en
+1440 px, geverifieerde testidentiteiten, gesimuleerde opslag).

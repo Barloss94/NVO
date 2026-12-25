@@ -180,20 +180,32 @@ export function applyPlanning(state,command,serverNow=new Date()){
  const withdraw=(shift,note)=>{for(const r of s.staffingProposals.filter(r=>r.shift===shift&&r.status==='pending'))Object.assign(r,{status:'withdrawn',reviewedAt:at,reviewedBy:reviewActor,note});};
  if(kind==='staffing-permission'){
   const shift=lookup(s.shifts,v.id);
-  check(actor==='planner'&&shift?.coordinator&&validMeeting(shift.meeting)&&typeof v.enabled==='boolean','Alleen de planner kan toestemming geven voor een dienst met coördinator.');
+  check(!s.workforce&&actor==='planner'&&shift?.coordinator&&validMeeting(shift.meeting)&&typeof v.enabled==='boolean','Alleen de planner kan toestemming geven voor een dienst met coördinator.');
   shift.staffingDelegated=v.enabled;shift.staffingPermissionAt=at;
   if(!v.enabled)withdraw(shift.id,'Toestemming ingetrokken door planner.');
  }else if(kind==='staffing-proposal'){
   const shift=lookup(s.shifts,v.shift);
-  check(actor==='coordinator'&&shift?.staffingDelegated===true&&shift.coordinator===command.coordinator&&validMeeting(shift.meeting),'Geen toestemming voor personeelsplanning van deze dienst.');
+  check(actor==='coordinator'&&shift&&(s.workforce||shift.staffingDelegated===true)&&shift.coordinator===command.coordinator&&validMeeting(shift.meeting),'Geen toestemming voor personeelsplanning van deze dienst.');
   check(['assignment','unassign'].includes(v.action)&&v.assignment&&id(v.assignment.id)&&v.assignment.shift===shift.id,'Ongeldig personeelsvoorstel.');
   check(!lookup(s.staffingProposals,v.id)&&s.staffingProposals.length<300,'Voorstel bestaat al of maximum bereikt.');
   const old=lookup(s.assignments,v.assignment.id);
   check(!old||old.shift===shift.id,'Inzet hoort bij een andere dienst.');
   check(v.action!=='unassign'||old,'Inzet niet gevonden.');
   // Validate exactly as a planner would, without applying the change to the roster.
-  const preview=applyPlanning(s,{actor:'planner',kind:v.action,value:v.action==='unassign'?{id:v.assignment.id}:v.assignment},serverNow);
-  const assignment=assignmentSnapshot(v.action==='unassign'?old:lookup(preview.assignments,v.assignment.id));
+  let assignment;
+  if(s.workforce){
+   // A proposal cannot reveal another person's roster, availability or qualification.
+   // Only validate the shape and own-service post choices; planner validates on approval.
+   const a=v.assignment;
+   if(v.action==='unassign'){check(old,'Inzet niet gevonden.');assignment=assignmentSnapshot(old);}
+   else{
+    check(member(a.employee)&&a.employee!==shift.coordinator&&Array.isArray(a.postIds)&&unique(a.postIds)&&assignmentFits(s,shift,a)&&(!old||old.employee===a.employee),'Ongeldig voorstel voor eigen dienst.');
+    assignment=assignmentSnapshot({...a,zone:a.mode==='restricted'?a.zone:''});
+   }
+  }else{
+   const preview=applyPlanning(s,{actor:'planner',kind:v.action,value:v.action==='unassign'?{id:v.assignment.id}:v.assignment},serverNow);
+   assignment=assignmentSnapshot(v.action==='unassign'?old:lookup(preview.assignments,v.assignment.id));
+  }
   check(!sameAssignment(assignment,old)||v.action==='unassign','Er is niets gewijzigd.');
   check(!s.staffingProposals.some(r=>r.shift===shift.id&&r.status==='pending'&&r.assignment.employee===assignment.employee),'Voor deze medewerker staat al een voorstel open.');
   s.staffingProposals.push({id:v.id,shift:shift.id,requester:shift.coordinator,action:v.action,assignment,base:assignmentSnapshot(old),status:'pending',createdAt:at,reviewedAt:null,reviewedBy:null,note:''});
@@ -202,7 +214,7 @@ export function applyPlanning(state,command,serverNow=new Date()){
   check(actor==='planner'&&proposal?.status==='pending'&&['approve','reject'].includes(v.decision)&&text(v.note??'',300),'Alleen de planner kan een openstaand voorstel beoordelen.');
   if(v.decision==='approve'){
    const shift=lookup(s.shifts,proposal.shift);
-   check(shift?.staffingDelegated===true&&shift.coordinator===proposal.requester&&validMeeting(shift.meeting),'Toestemming niet meer geldig.');
+   check(shift&&(s.workforce||shift.staffingDelegated===true)&&shift.coordinator===proposal.requester&&validMeeting(shift.meeting),'Toestemming niet meer geldig.');
    check(sameAssignment(lookup(s.assignments,proposal.assignment.id),proposal.base),'De inzet is intussen gewijzigd. Wijs het voorstel af en laat een nieuw voorstel maken.');
    // Revalidate all service, assignment, attendance and overlap rules at approval.
    const approved=applyPlanning(s,{actor:'planner',kind:proposal.action,value:proposal.action==='unassign'?{id:proposal.assignment.id}:proposal.assignment},serverNow);
