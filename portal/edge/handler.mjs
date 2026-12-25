@@ -5,6 +5,7 @@ import {registeredDemoIdentity,demoIdentitiesEnabled} from './demo-identities.mj
 import {issueDemoIdentity,verifyDemoIdentity} from './demo-identity-session.mjs';
 import {initialPlanning,applyPlanning,normalizePlanning,instructionExport} from '../../src/lib/portal/planning.mjs';
 import {initialWorkforce,normalizeWorkforce,workforceCommands,applyWorkforceCommand,enforceWorkforceTransition} from '../../src/lib/portal/workforce-workflow.mjs';
+import {initialDeployment,normalizeDeployment,deploymentCommands,applyDeploymentCommand,enforceDeploymentTransition} from '../../src/lib/portal/deployment-functions.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session,x-nvo-demo-identity','Vary':'Origin'};
@@ -104,24 +105,31 @@ export function makeHandler(env,fetcher=fetch,push){
     // Never let an unscoped or disabled deployment bypass a previously active gate.
     if(state.workforce&&!workforceEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(workforceEnabled){state.workforce??=initialWorkforce();normalizeWorkforce(state,now);}
+    const functionsEnabled=workforceEnabled&&env.NVO_PORTAL_FUNCTIONS_TEST==='true';
+    if(state.deployment&&!functionsEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
+    if(functionsEnabled){state.deployment??=initialDeployment();normalizeDeployment(state);}
     const visible=s=>scoped?demoPlanningView(s,identity):s;
     if(operation==='planning')return json(200,{version,state:visible(state)});
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
     if(operation==='planning-export'){
-     try{return json(200,{version,document:instructionExport(visible(state),scoped?bindDemoPlanningCommand(identity,input):input)});}catch(e){return json(403,{error:e.message});}
+     try{return json(200,{version,document:instructionExport(visible(state),scoped?bindDemoPlanningCommand(identity,input,state):input)});}catch(e){return json(403,{error:e.message});}
     }
     if(!scoped&&['staffing-permission','staffing-proposal','staffing-review','shift-post','external-partner','external'].includes(input?.command?.kind))return json(403,{error:'Selecteer een geldige testidentiteit.'});
     if(input?.version!==version)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});
     let next;try{
-     const command=scoped?bindDemoPlanningCommand(identity,input.command):input.command;
-     if(workforceCommands.includes(command.kind)){
+     const command=scoped?bindDemoPlanningCommand(identity,input.command,state):input.command;
+     if(deploymentCommands.includes(command.kind)){
+      if(!functionsEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
+      next=applyDeploymentCommand(state,command,now);
+     }else if(workforceCommands.includes(command.kind)){
       if(!workforceEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
       next=applyWorkforceCommand(state,command,now);
      }else{
       next=applyPlanning(state,command,now);
       if(workforceEnabled)enforceWorkforceTransition(state,next,command,now);
+      if(functionsEnabled)enforceDeploymentTransition(state,next,command,now);
      }
     }catch(e){return json(400,{error:e.message});}
     const data={version:version+1,state:next,updated_at:now.toISOString()};

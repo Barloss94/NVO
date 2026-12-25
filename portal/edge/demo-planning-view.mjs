@@ -1,13 +1,16 @@
 import {employeeView,validMeeting,shiftPosts} from '../../src/lib/portal/planning.mjs';
+import {deploymentView} from '../../src/lib/portal/deployment-functions.mjs';
+import {hasServiceCoordination} from './demo-planning-authority.mjs';
 import {workforceView} from '../../src/lib/portal/workforce-workflow.mjs';
 // Only accept identities verified by the server.
 export function demoPlanningView(state,identity){
  if(!identity)throw Error('Geen bevoegdheid.');
- if(identity.role==='planner'&&identity.id==='planner'||identity.role==='admin'&&identity.id==='admin')return {...structuredClone(state),...(state.workforce?{workforce:workforceView(state,identity)}:{})};
- const coordinator=identity.role==='coordinator'&&/^coordinator-[12]$/.test(identity.id);
+ if(identity.role==='planner'&&identity.id==='planner'||identity.role==='admin'&&identity.id==='admin')return {...structuredClone(state),...(state.workforce?{workforce:workforceView(state,identity)}:{}),...(state.deployment?{deployment:deploymentView(state,identity,state)}:{})};
+ const coordinatorIdentity=identity.role==='coordinator'&&/^coordinator-[12]$/.test(identity.id);
+ const coordinator=state.deployment?hasServiceCoordination(state,identity):coordinatorIdentity;
  const employee=identity.role==='employee'&&/^employee-[1-6]$/.test(identity.id);
- if(!coordinator&&!employee)throw Error('Geen bevoegdheid.');
- const person='m'+(coordinator?6+Number(identity.id.slice(-1)):Number(identity.id.slice(-1)));
+ if(!coordinatorIdentity&&!employee)throw Error('Geen bevoegdheid.');
+ const person='m'+(coordinatorIdentity?6+Number(identity.id.slice(-1)):Number(identity.id.slice(-1)));
  const views=employeeView(state,person,coordinator);
  if(coordinator)for(const shift of state.shifts.filter(s=>s.status==='draft'&&(state.workforce||s.staffingDelegated===true)&&s.coordinator===person&&validMeeting(s.meeting)))views.push({shift,project:state.projects.find(p=>p.id===shift.project),assignment:null,posts:shiftPosts(state,shift),documents:[]});
  const shifts=views.map(v=>v.shift);
@@ -15,7 +18,7 @@ export function demoPlanningView(state,identity){
  const projects=[...new Map(views.map(v=>[v.project.id,v.project])).values()];
  const posts=[...new Map(views.flatMap(v=>v.posts).map(p=>[p.id,p])).values()];
  const ownShift=id=>coordinator&&shifts.some(s=>s.id===id&&s.coordinator===person);
- return structuredClone({
+ const visible=structuredClone({
  projects,posts,...(state.workforce?{workforce:workforceView(state,identity)}:{}),
  // The same post ID can have different instructions on different services.
  // Return only each service's authorized effective records, never raw templates or overrides.
@@ -29,4 +32,5 @@ export function demoPlanningView(state,identity){
  staffingProposals:coordinator?(state.staffingProposals??[]).filter(r=>r.requester===person&&ownShift(r.shift)):[],
  incidents:(state.incidents??[]).filter(a=>ids.has(a.shift)&&a.reporter===person)
  });
+ return {...visible,...(state.deployment?{deployment:deploymentView(state,identity,visible)}:{})};
 }

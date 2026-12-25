@@ -168,3 +168,31 @@ niet geschikt voor echte personeelsgegevens of definitieve inzetbeslissingen.
 Verificatie: `node --test portal/tests/*.test.mjs portal/edge/*.test.mjs`,
 `npm run check`, demo-build en `tests/portal-workforce.spec.mjs` (390 en
 1440 px, geverifieerde testidentiteiten, gesimuleerde opslag).
+
+### A02 – Inzetfuncties, functiebezetting en autorisatie
+
+Ook deze aparte ontwikkelproef vereist de geverifieerde testidentiteiten en
+`NVO_PORTAL_WORKFORCE_TEST=true` plus `NVO_PORTAL_FUNCTIONS_TEST=true`.
+Geen echte kwalificatieverklaring: bestaande oefenmedewerkers starten met
+fictieve functies. De hoofdbeheerder (proefdirectie) beheert de inzetfuncties
+en eventuele einddata; de planner bepaalt de dienstbezetting. De beheerkeuze
+is voorlopig en houdt toegang los van inzetfuncties. BRL is zichtbaar als
+toekomstige functie, niet inzetbaar. Coördinatie vereist ook verkeersregelaar,
+inclusief geldigheid over een nachtdienst. Voor inzet op posten is expliciete
+inzet als verkeersregelaar vereist.
+
+Bestaande diensttoewijzingen worden behouden en als overgenomen gemarkeerd.
+Een functieconflict wordt een waarschuwing en blokkeert nieuwe of gewijzigde
+inzet, zonder automatische verwijdering van eerder toegewezen personeel.
+De effectieve coördinatietoegang is dienstgebonden, ongeacht of de
+testidentiteit oorspronkelijk medewerker of coördinator heet. Functies
+Planner en Management verlenen geen beheerrechten. De planner stelt per
+dienst de benodigde aantallen in; één coördinatorplaats blijft het
+huidige model. Een persoon heeft één primaire en optionele aanvullende
+inzetfuncties. De totalen per functie tellen combinaties mee, het totaal
+unieke personen telt iedereen eenmaal. Coördinator telt pas mee als
+verkeersregelaar in de dienstbezetting wanneer die functie ook expliciet is
+toegevoegd. Inhuur blijft apart. Wijzigingen en verwijderde toewijzingen
+worden historisch bewaard; functieaanpassing na tijdregistratie is geblokkeerd.
+Dit is de basis voor openstaande diensten en interesse (A03), nog geen
+open-dienstenpublicatie, echte kwalificatieregistratie of urenberekening.

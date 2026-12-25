@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialPlanning,applyPlanning} from '../../src/lib/portal/planning.mjs';
+import {initialDeployment,normalizeDeployment,applyDeploymentCommand,enforceDeploymentTransition,deploymentCounts,eligibility,deploymentConflicts,allocationFor} from '../../src/lib/portal/deployment-functions.mjs';
+import {demoPlanningView} from '../edge/demo-planning-view.mjs';
+import {bindDemoPlanningCommand} from '../edge/demo-planning-authority.mjs';
+import {makeHandler} from '../edge/handler.mjs';
+import {listDemoIdentities} from '../edge/demo-identities.mjs';
+const seed=()=>{const s=initialPlanning();s.shifts[0].coordinator='m7';s.deployment=initialDeployment();return normalizeDeployment(s);};
+const admin={actor:'planner',reviewerId:'admin'},planner={actor:'planner',reviewerId:'planner'};
+const change=(s,actor,kind,value)=>applyDeploymentCommand(s,{...actor,kind,value});
+const transition=(s,actor,kind,value)=>{const cmd={...actor,kind,value};const next=applyPlanning(s,cmd);enforceDeploymentTransition(s,next,cmd);return next;};
+const profile=(s,id,functions,validThrough)=>change(s,admin,'function-profile',{id,functions,validThrough});
+const identity=id=>listDemoIdentities({NVO_PORTAL_TEST_IDENTITIES:'true'}).find(i=>i.id===id);
+test('registry: multiple functions, automatic traffic membership, BRL reserved and role edits are admin-only',()=>{
+ let s=seed();assert.throws(()=>change(s,planner,'function-profile',{id:'m5',functions:['management'],validThrough:{management:null}}),/hoofdbeheerder/);
+ s=profile(s,'m5',['coordinator','planner','management','brl'],{traffic:null,coordinator:null,planner:null,management:null});
+ assert.deepEqual(s.deployment.profiles.m5.functions,['brl','coordinator','management','planner','traffic']);
+ assert.equal(eligibility(s,'m5','coordinator',s.shifts[0]),true);
+ assert.equal(eligibility(s,'m5','brl',s.shifts[0]),false);
+ assert.equal(bindDemoPlanningCommand(identity('employee-5'),{kind:'attendance',actor:'planner'},s).actor,'employee');
+ assert.equal(demoPlanningView(s,identity('employee-5')).shifts.length,0);
+ assert.deepEqual(Object.keys(demoPlanningView(s,identity('employee-5')).deployment.profiles),['m5']);
+ assert.equal(demoPlanningView(s,identity('employee-5')).deployment.history.length,0);
+});
+test('shift roles and unique staff counts; preserving role history and refusing duplicate and reserved roles',()=>{
+ let s=profile(seed(),'m5',['traffic','planner','brl'],{traffic:null,planner:null});
+ s=change(s,planner,'function-requirements',{id:'s1',counts:{traffic:6,coordinator:1,planner:2}});
+ const a={id:'a5',shift:'s1',employee:'m5',mode:'central',postIds:[],zone:''};
+ assert.throws(()=>transition(s,planner,'assignment',{...a,functions:{primary:'brl',additional:[]}}),/primaire/);
+ assert.throws(()=>transition(s,planner,'assignment',{...a,functions:{primary:'traffic',additional:['traffic']}}),/primaire/);
+ assert.throws(()=>transition(s,planner,'assignment',{...a,functions:{primary:'coordinator',additional:[]}}),/coördinatorplaats/);
+ s=transition(s,planner,'assignment',{...a,functions:{primary:'planner',additional:['traffic']}});
+ const totals=deploymentCounts(s,s.shifts[0]);assert.equal(totals.uniquePeople,6);assert.deepEqual(totals.counts.traffic,{required:6,assigned:5,open:1});assert.equal(totals.counts.planner.assigned,1);
+ assert.equal(allocationFor(s,'s1','m5').primary,'planner');
+ const old=s.deployment.history.length;s=transition(s,planner,'unassign',{id:'a5'});assert.equal(s.deployment.allocations['s1:m5'],undefined);assert.equal(s.deployment.history.length,old+1);
+ assert.equal(s.deployment.history.at(-1).before.primary,'planner');
+});
+test('qualification dates cover overnight service, profile changes do not erase existing staff or grant rights',()=>{
+ let s=profile(seed(),'m5',['traffic','coordinator'],{traffic:'2027-01-15',coordinator:null});
+ assert.equal(eligibility(s,'m5','traffic',{...s.shifts[0],overnight:true}),false);
+ assert.equal(eligibility(s,'m5','coordinator',{...s.shifts[0],overnight:true}),false);
+ assert.equal(eligibility(s,'m5','coordinator',s.shifts[0]),true);
+ s=profile(s,'m1',[],{});assert.equal(s.assignments.length,4);assert.deepEqual(deploymentConflicts(s),[{shift:'s1',employee:'m1'}]);
+ assert.throws(()=>transition(s,planner,'shift',{...s.shifts[0],date:'2027-01-16'}),/functiebevoegdheid/);
+});
+test('assignment required before coordination; no cross-service privileges and no portal admin grants',()=>{
+ let s=profile(seed(),'m5',['traffic','coordinator','management'],{traffic:null,coordinator:null,management:null});
+ const shift={...s.shifts[0],id:'s2',date:'2027-01-16',coordinator:'m5'};
+ assert.throws(()=>transition(seed(),planner,'shift',shift),/functiebevoegdheid/);
+ s=transition(s,planner,'shift',shift);
+ s=transition(s,planner,'publish',{id:'s2'});
+ const own=demoPlanningView(s,identity('employee-5'));
+ assert.equal(own.shifts[0].id,'s2');assert.equal(own.assignments.length,0);assert.equal(own.deployment.profiles.m7,undefined);
+ const binding=bindDemoPlanningCommand(identity('employee-5'),{kind:'assignment',actor:'planner'},s);
+ assert.equal(binding.actor,'coordinator');assert.equal(binding.coordinator,'m5');
+ assert.throws(()=>transition(s,binding,'assignment',{...s.assignments[0],postIds:['post2']}),/uitsluitend posten/);
+ assert.throws(()=>change(s,binding,'function-requirements',{id:'s2',counts:{traffic:1}}),/planner/);
+ s=transition(s,planner,'shift',{...shift,coordinator:''});
+ assert.equal(bindDemoPlanningCommand(identity('employee-5'),{kind:'attendance'},s).actor,'employee');
+});
+test('no change of assigned functions after time registration and no post placement for non-traffic role',()=>{
+ let s=profile(seed(),'m5',['planner'],{planner:null});
+ const a={id:'a5',shift:'s1',employee:'m5',mode:'fixed',postIds:['post1'],zone:'',functions:{primary:'planner',additional:[]}};
+ assert.throws(()=>transition(s,planner,'assignment',a),/Postinzet/);
+ s=transition(s,planner,'assignment',{...a,mode:'central',postIds:[]});
+ s.attendance.push({shift:'s1',person:'m5',checkIn:'2027-01-15T12:00:00Z'});
+ assert.throws(()=>change(s,planner,'function-assignment',{id:'s1',employee:'m5',primary:'planner',additional:[]}),/tijdregistratie/);
+ assert.throws(()=>change(s,planner,'function-requirements',{id:'s1',counts:{coordinator:2}}),/één coördinatorplaats/);
+});
+test('verified endpoint: flags, profile privacy and dynamic coordinator scope, no bypass by client role',async()=>{
+ const env={NVO_PORTAL_TEST_IDENTITIES:'true',NVO_PORTAL_WORKFORCE_TEST:'true',NVO_PORTAL_FUNCTIONS_TEST:'true',SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'unrealistic-test-only-service-key-abcdef012345'};
+ const registry=listDemoIdentities(env).map(i=>({id:i.id,role:i.role,employee_id:i.employeeId,enabled:true}));let row=null;
+ const fetcher=async(url,opts)=>{
+  const u=new URL(url),table=u.pathname.split('/rest/v1/')[1];
+  if(table==='nvo_cms_test_sessions')return Response.json([{user_id:'parent',last_seen:new Date(Date.now()-1000).toISOString()}]);
+  if(table==='nvo_cms_members')return Response.json([]);
+  if(table==='nvo_portal_demo_identities')return Response.json(registry.filter(r=>r.enabled&&(!u.searchParams.get('id')||u.searchParams.get('id')==='eq.'+r.id)));
+  if(table==='rpc/nvo_cms_rate')return Response.json(true);
+  if(table==='nvo_portal_demo_planning'){
+   if(opts.method==='PATCH'&&u.searchParams.get('version')!=='eq.'+row.version)return Response.json([]);
+   if(opts.method==='POST'||opts.method==='PATCH'){row=JSON.parse(opts.body);return opts.method==='POST'?new Response(null,{status:204}):Response.json([row]);}
+   return Response.json(row?[row]:[]);
+  }throw Error('Unexpected '+table);
+ };
+ const handler=makeHandler(env,fetcher);
+ const request=(op,body,token,h=handler)=>h(new Request('https://api.invalid/'+op,{method:'POST',headers:{origin:'https://barloss94.github.io','x-nvo-test-session':'a'.repeat(64),...(token?{'x-nvo-demo-identity':token}:{})},...(body?{body:JSON.stringify(body)}:{})}));
+ const switchTo=async id=>{const r=await request('demo-identity-switch',{id});assert.equal(r.status,200);return (await r.json()).token;};
+ const root=await switchTo('admin'),planning=await switchTo('planner'),worker=await switchTo('employee-5'),coord=await switchTo('coordinator-1');
+ const view=async token=>{const r=await request('planning',undefined,token);assert.equal(r.status,200);return (await r.json()).state;};
+ const cmd=(token,kind,value)=>request('planning-change',{version:row?.version??0,command:{kind,value,actor:'planner',reviewerId:'admin',coordinator:'m7'}},token);
+ const value={id:'m5',functions:['coordinator','management'],validThrough:{traffic:null,coordinator:null,management:null}};
+ assert.equal((await cmd(planning,'function-profile',value)).status,400);
+ assert.equal((await cmd(worker,'function-profile',value)).status,400);
+ assert.equal((await cmd(root,'function-profile',value)).status,200);
+ assert.equal((await view(coord)).deployment.profiles.m5,undefined);
+ const s=(await view(planning)).shifts[0];
+ assert.equal((await cmd(worker,'workforce-profile',{id:'m5',profile:{weekly:[],exceptions:[{date:s.date,start:'00:00',end:'24:00',status:'available'}]}})).status,200);
+ assert.equal((await cmd(planning,'workforce-legal-review',{id:'review1',employee:'m5',shift:s.id,classification:'required',demoOnly:true,reason:'Fictieve beoordeling'})).status,200);
+ assert.equal((await cmd(planning,'shift',{...s,coordinator:'m5'})).status,200);
+ assert.equal((await view(worker)).assignments.length,4);assert.equal((await view(coord)).assignments.length,0);
+ assert.equal((await cmd(worker,'assignment',{id:'a1',shift:s.id,employee:'m1',postIds:['post2'],mode:'fixed',zone:''})).status,200);
+ assert.equal((await cmd(coord,'assignment',{id:'a1',shift:s.id,employee:'m1',postIds:['post1'],mode:'fixed',zone:''})).status,400);
+ assert.equal((await cmd(worker,'function-requirements',{id:s.id,counts:{traffic:4}})).status,400);
+ const disabled=makeHandler({...env,NVO_PORTAL_FUNCTIONS_TEST:'false'},fetcher);
+ assert.equal((await request('planning',undefined,planning,disabled)).status,503);
+});
