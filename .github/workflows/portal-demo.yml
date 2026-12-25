@@ -7,6 +7,7 @@ on:
     paths: ['portal/**','src/portal-routes/**','astro.config.mjs','scripts/verify-portal-build.mjs','scripts/package-portal-edge.mjs','src/lib/portal/**','src/components/PortalDemo.tsx','src/pages/medewerkersportaal/**','src/components/Navigation.astro','.github/workflows/portal-demo.yml']
 permissions:
   contents: read
+  pages: read
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -19,9 +20,17 @@ jobs:
       - run: node --test portal/tests/*.test.mjs portal/edge/*.test.mjs
       - run: python3 -m py_compile portal/scanner/server.py
       - run: npm run check
+      - name: Verify the test publication destination
+        if: github.ref == 'refs/heads/feature/personnel-planning-a'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq 'if .https_enforced and .build_type == "workflow" and ((.cname // "") == "") then "GitHub Pages test destination verified" else error("Not the HTTPS GitHub Pages test destination") end'
       - name: Prepare code-only test candidate (no deploy)
         if: github.ref == 'refs/heads/feature/personnel-planning-a'
-        run: node scripts/package-portal-edge.mjs "$RUNNER_TEMP/nvo-portal-candidate"
+        run: |
+          node scripts/package-portal-edge.mjs "$RUNNER_TEMP/nvo-portal-candidate/active"
+          node scripts/package-portal-edge.mjs "$RUNNER_TEMP/nvo-portal-candidate/maintenance" --maintenance
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/feature/personnel-planning-a'
         with:

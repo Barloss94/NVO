@@ -8,7 +8,7 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const allowedDirs=['portal/edge','src/lib/portal'].map(p=>resolve(root,p));
 const entry='index.ts';
 const digest=s=>createHash('sha256').update(s).digest('hex');
-export async function packagePortalEdge(){
+export async function packagePortalEdge({maintenance=false}={}){
  const files=new Map();
  async function visit(path){
   const name=basename(path);
@@ -25,13 +25,19 @@ export async function packagePortalEdge(){
   for(const match of source.matchAll(/\bimport\s*\(\s*(['"])([^'"\n]+)\1/g))if(name!==entry||match[2]!=='npm:web-push@4.0.0')throw Error('Unexpected dynamic import in '+name);
  }
  await visit(resolve(root,'portal/edge',entry));
+ if(maintenance){
+  const record=files.get(entry),literal='demoReleaseEnvironment(Deno.env.toObject(),false)';
+  if(record.content.split(literal).length!==2)throw Error('Maintenance switch absent or ambiguous');
+  record.content=record.content.replace(literal,'demoReleaseEnvironment(Deno.env.toObject(),true)');
+ }
  const payload={entrypoint_path:entry,files:[...files.values()].map(({name,content})=>({name,content})).sort((a,b)=>a.name.localeCompare(b.name,'en'))};
- const manifest={entrypoint:entry,files:payload.files.map(f=>({name:f.name,sha256:digest(f.content),bytes:Buffer.byteLength(f.content)})),payloadSha256:digest(JSON.stringify(payload))};
+ const manifest={entrypoint:entry,maintenance,files:payload.files.map(f=>({name:f.name,sha256:digest(f.content),bytes:Buffer.byteLength(f.content)})),payloadSha256:digest(JSON.stringify(payload))};
  return {payload,manifest};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  const output=process.argv[2];if(!output)throw Error('Provide an output directory for the candidate (no deployment).');
- const {payload,manifest}=await packagePortalEdge();await mkdir(output,{recursive:true});
+ const option=process.argv[3];if(option&&option!=='--maintenance')throw Error('Unsupported option');
+ const {payload,manifest}=await packagePortalEdge({maintenance:option==='--maintenance'});await mkdir(output,{recursive:true});
  await writeFile(join(output,'portal-edge-payload.json'),JSON.stringify(payload,null,2)+'\n');
  await writeFile(join(output,'portal-edge-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  console.log('Prepared',payload.files.length,'Edge source files; SHA256',manifest.payloadSha256);

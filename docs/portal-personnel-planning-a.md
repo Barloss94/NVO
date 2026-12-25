@@ -502,3 +502,31 @@ proefportaal, testidentiteiten en push gesloten, en de niet-demo-build bevat
 geen proefportaal. Juridische eindvalidatie van cao/contract/wet en echte
 apparaatacceptatie zijn nog openstaande productievoorwaarden. Geen
 gecontroleerde proefpublicatie uitgevoerd tijdens A07.
+
+### A08 – Uitrolconfiguratie voor de bestaande afgeschermde testfunctie
+
+De beheerconnector ondersteunt het uitrollen van Edge-functies, maar geen
+wijzigingen aan Edge-runtimevariabelen. De dashboardroute vereist afzonderlijke
+aanmelding. Daarom bevat de geversioneerde *testfunctie* een expliciete
+server-side releasepreset (`portal/edge/demo-release-config.mjs`) voor A01–A06,
+in plaats van bestaande Supabase-secrets te wijzigen. Alle aanwezige
+runtime-waarden hebben voorrang; de gewone productie- en uitschakelvlaggen
+sluiten de proef zowel voor portaalverzoeken als reminderjobs. Dit vervangt
+alleen de stap in A07 waarin de operator acht runtimevlaggen zou aanmaken.
+De bestaande identiteit-/oudersessie-, RLS- en rolcontroles veranderen niet.
+De niet-demo-frontend en andere Supabase-functies bevatten deze preset niet.
+
+De release verifieert de HTTPS GitHub Pages-bestemming zonder custom domain
+met de read-only GitHub Actions-token. De kandidaat bestaat uit 19
+bronbestanden, in twee afzonderlijke, gehashte pakketten: `active` en
+`maintenance`. De onderhoudsvariant verschilt uitsluitend in de expliciete
+serverzijdige uitschakelparameter; die sluit ook pushjobs onafhankelijk van
+de runtimeconfiguratie. Tijdens de wissel blijft de bestaande oudersessie
+ongewijzigd. Open de proef pas nadat de bedoelde source-SHA op de openbare
+**voorbeeldwebsite** is bevestigd. Bij een mislukte publicatie herstel de
+vastgelegde versie 12 van de testfunctie en de eerder actieve frontend.
+Push tijdelijk uit tijdens de wissel en uitsluitend na opt-in/praktijktest
+weer activeren. Geen nieuwe accounts, schemawijziging, productieactivering
+of geheimwijziging. De package- en presettests controleren alle afzonderlijke
+vlaggen, productiepoorten, onderhoudsmodus, ontbrekende oudersessie en het
+exacte verschil tussen de twee pakketten.
