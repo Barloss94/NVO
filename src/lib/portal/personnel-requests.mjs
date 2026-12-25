@@ -1,5 +1,5 @@
 // A04: coordinator's non-binding staffing request, followed by atomic planner decision.
-import {applyPlanning,validMeeting,shiftPosts} from './planning.mjs';
+import {applyPlanning,validMeeting,shiftPosts,localAttendanceTime} from './planning.mjs';
 import {enforceWorkforceTransition} from './workforce-workflow.mjs';
 import {activeFunctions,allocationFor,enforceDeploymentTransition} from './deployment-functions.mjs';
 import {normalizeOpenServices} from './open-services.mjs';
@@ -42,7 +42,12 @@ export function normalizePersonnelRequests(state,now=new Date()){
  for(const r of m.requests.filter(r=>r.status==='pending')){
   const s=find(state.shifts,r.shift);
   if(!s||scope(s)!==r.scope||!validMeeting(s.meeting)||!beforeEnd(s,now)){
-   finish(state,r,'closed',at,'system','Dienst gewijzigd, afgelopen of andere coördinator.');continue;
+   // With A06, a time-driven closure has a stable event timestamp even on a read.
+   let closedAt=at;
+   if(state.workforce?.notificationsVersion&&s&&scope(s)===r.scope&&validMeeting(s.meeting)&&!beforeEnd(s,now)){
+    try{closedAt=localAttendanceTime((s.overnight?nextDay(s.date):s.date)+'T'+s.end);}catch{}
+   }
+   finish(state,r,'closed',closedAt,'system','Dienst gewijzigd, afgelopen of andere coördinator.');continue;
   }
   if(r.kind==='replacement'){
    const a=find(state.assignments,r.target.id);

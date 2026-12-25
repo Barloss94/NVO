@@ -1,6 +1,11 @@
 import {registeredDemoIdentity} from './demo-identities.mjs';
 import {initialPlanning,normalizePlanning} from '../../src/lib/portal/planning.mjs';
 import {shiftReminders} from '../../src/lib/portal/reminders.mjs';
+import {notificationsEnabled,NOTIFICATIONS_VERSION,normalizeNotifications,notificationRecipient,duePersonalNotices} from '../../src/lib/portal/notifications.mjs';
+import {normalizeWorkforce} from '../../src/lib/portal/workforce-workflow.mjs';
+import {normalizeDeployment} from '../../src/lib/portal/deployment-functions.mjs';
+import {normalizeOpenServices} from '../../src/lib/portal/open-services.mjs';
+import {normalizePersonnelRequests} from '../../src/lib/portal/personnel-requests.mjs';
 
 const ttl=30*86400000;
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
@@ -21,6 +26,8 @@ const seed=()=>{const s=initialPlanning();s.shifts[0].coordinator='m7';return s;
 export const duePushReminders=(state,person,now)=>shiftReminders(state,person).filter(r=>Date.parse(r.at)<=now&&now-Date.parse(r.at)<300000);
 
 export function makeDemoPush(env,db,push){
+ const general=notificationsEnabled(env);
+ const permitted=identity=>!!identity?.employeeId||general&&!!notificationRecipient(identity);
  const config=async()=>{const [row]=await db(configTable+'?id=eq.1&select=enabled,job_hash,vapid_public,vapid_private');return row;};
  const keys=async row=>{
   if(row.vapid_public&&row.vapid_private)return {publicKey:row.vapid_public,privateKey:row.vapid_private};
@@ -33,7 +40,7 @@ export function makeDemoPush(env,db,push){
  };
  return {
   async operation(operation,user,identity,input,now){
-   if(!identity?.employeeId)return {status:403,error:'Geen bevoegdheid voor aanwezigheidsmeldingen.'};
+   if(!permitted(identity))return {status:403,error:'Geen bevoegdheid voor pushmeldingen.'};
    const row=await config();
    if(!row?.enabled||!push)return {status:503,error:'Pushmeldingen zijn nog niet beschikbaar.'};
    if(operation==='push-key')return {status:200,publicKey:(await keys(row)).publicKey};
@@ -52,7 +59,7 @@ export function makeDemoPush(env,db,push){
     if(allowed!==true)return {status:429,error:'Maximaal drie testmeldingen per minuut.'};
     const vapid=await keys(row),key=await sha256('test:'+crypto.randomUUID());
     try{
-     await push.sendNotification(existing.subscription,JSON.stringify({title:'NVO proefportaal · '+identity.label,body:'Testmelding: jouw aanwezigheidsmeldingen zijn ingeschakeld. Dit is geen dienstherinnering.',tag:'nvo-'+key.slice(0,24)}),{TTL:60,urgency:'high',topic:key.slice(0,32),timeout:5000,vapidDetails:{subject:'mailto:info@nvo.academy',publicKey:vapid.publicKey,privateKey:vapid.privateKey}});
+     await push.sendNotification(existing.subscription,JSON.stringify({title:general?'NVO proefportaal · testmelding':'NVO proefportaal · '+identity.label,body:general?'Testmelding: pushmeldingen staan aan voor dit testaccount.':'Testmelding: jouw aanwezigheidsmeldingen zijn ingeschakeld. Dit is geen dienstherinnering.',tag:'nvo-'+key.slice(0,24)}),{TTL:60,urgency:'high',topic:key.slice(0,32),timeout:5000,vapidDetails:{subject:'mailto:info@nvo.academy',publicKey:vapid.publicKey,privateKey:vapid.privateKey}});
      return {status:200,accepted:true};
     }catch(error){
      if([404,410].includes(error?.statusCode)){
@@ -74,33 +81,52 @@ export function makeDemoPush(env,db,push){
    const row=await config();
    if(!row?.enabled||!equal(await sha256(secret),row.job_hash))return {status:403,error:'Niet toegestaan.'};
    const vapid=await keys(row);
-   const subscriptions=await db(subTable+'?expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=user_id,identity_id,endpoint_hash,subscription&order=user_id,identity_id,endpoint_hash&limit=100');
+   const subscriptions=await db(subTable+'?expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=user_id,identity_id,endpoint_hash,subscription,expires_at&order=user_id,identity_id,endpoint_hash&limit=100');
    const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
    const identities=new Map(registry.map(r=>registeredDemoIdentity(env,r)).filter(Boolean).map(i=>[i.id,i]));
    let sent=0,failed=0;
    for(const sub of subscriptions){
     const identity=identities.get(sub.identity_id);
-    if(!identity?.employeeId||!validPushSubscription(sub.subscription))continue;
+    if(!permitted(identity)||!validPushSubscription(sub.subscription))continue;
     const members=await db('nvo_cms_members?'+userQuery(sub.user_id)+'&select=user_id');
     if(members.length)continue;
-    const current=async()=>{const [saved]=await db('nvo_portal_demo_planning?'+userQuery(sub.user_id)+'&select=state');return normalizePlanning(saved?.state??seed());};
-    for(const reminder of duePushReminders(await current(),identity.employeeId,+now)){
-     // Recheck the latest assignment and attendance, plus registry/subscription revocation.
-     if(!duePushReminders(await current(),identity.employeeId,+now).some(r=>r.key===reminder.key))continue;
+    const current=async()=>{
+     const [saved]=await db('nvo_portal_demo_planning?'+userQuery(sub.user_id)+'&select=state'),state=normalizePlanning(saved?.state??seed());
+     if(general&&state.workforce){
+      state.workforce.notificationsVersion=NOTIFICATIONS_VERSION;
+      normalizeWorkforce(state,now);
+      if(state.deployment){normalizeDeployment(state);if(state.openServices)normalizeOpenServices(state,now);if(state.personnelRequests)normalizePersonnelRequests(state,now);}
+      normalizeNotifications(state,now);
+     }
+     return state;
+    };
+    const since=row=>{const expires=Date.parse(row?.expires_at??'');return Number.isFinite(expires)?expires-ttl:Infinity;};
+    const due=(state,subscription)=>[...(identity.employeeId?duePushReminders(state,identity.employeeId,+now):[]),...(general?duePersonalNotices(state,identity,+now,since(subscription)):[])];
+    // Skip known delivery claims as an optimization; the atomic INSERT below
+    // remains the authoritative claim across simultaneous jobs.
+    const claimedKeys=new Set(general?(await db(deliveryTable+'?'+userQuery(sub.user_id)+identityQuery(identity.id)+'&endpoint_hash=eq.'+sub.endpoint_hash+'&due_at=gte.'+encodeURIComponent(new Date(+now-86400000).toISOString())+'&select=reminder_key&limit=1000')).map(r=>r.reminder_key):[]);
+    let personalClaims=0;
+    for(const reminder of due(await current(),sub)){
+     const personal=reminder.kind==='personal-notice';
+     if(personal&&personalClaims>=3)continue;
+     const key=await sha256(reminder.key);if(claimedKeys.has(key))continue;
+     // Recheck the latest assignment, unread status, registry and subscription revocation.
+     if(!due(await current(),sub).some(r=>r.key===reminder.key))continue;
      const [active]=await db('nvo_portal_demo_identities?id=eq.'+identity.id+'&enabled=eq.true&select=id,role,employee_id,enabled');
      if(!registeredDemoIdentity(env,active))continue;
      const subPath=subTable+'?'+userQuery(sub.user_id)+identityQuery(identity.id)+'&endpoint_hash=eq.'+sub.endpoint_hash;
-     const [latest]=await db(subPath+'&expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=subscription');
-     if(!validPushSubscription(latest?.subscription))continue;
+     const [latest]=await db(subPath+'&expires_at=gt.'+encodeURIComponent(now.toISOString())+'&select=subscription,expires_at');
+     if(!validPushSubscription(latest?.subscription)||personal&&Date.parse(reminder.at)<since(latest))continue;
      // Persist the claim before sending: no duplicate delivery from concurrent/repeated cron invocations.
-     const key=await sha256(reminder.key),record={user_id:sub.user_id,identity_id:identity.id,endpoint_hash:sub.endpoint_hash,reminder_key:key,due_at:reminder.at};
+     const record={user_id:sub.user_id,identity_id:identity.id,endpoint_hash:sub.endpoint_hash,reminder_key:key,due_at:reminder.at};
      const claimed=await db(deliveryTable+'?on_conflict=user_id,identity_id,endpoint_hash,reminder_key',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify(record)});
      if(!claimed.length)continue;
+     if(personal)personalClaims++;
      const path=deliveryTable+'?'+userQuery(sub.user_id)+identityQuery(identity.id)+'&endpoint_hash=eq.'+sub.endpoint_hash+'&reminder_key=eq.'+key;
-     const message=reminder.kind==='check-in-before'?'Je dienst begint over 15 minuten. Vergeet niet in te checken.':reminder.kind==='check-in-late'?'Je dienst is begonnen. Je check-in ontbreekt.':'Je dienst is afgelopen. Je check-out ontbreekt.';
+     const message=personal?'Je hebt een nieuwe persoonlijke melding. Open het proefportaal om deze te bekijken.':reminder.kind==='check-in-before'?'Je dienst begint over 15 minuten. Vergeet niet in te checken.':reminder.kind==='check-in-late'?'Je dienst is begonnen. Je check-in ontbreekt.':'Je dienst is afgelopen. Je check-out ontbreekt.';
      let status='sent';
      try{
-      await push.sendNotification(latest.subscription,JSON.stringify({title:'NVO proefportaal · '+identity.label,body:message,tag:'nvo-'+key.slice(0,24)}),{TTL:300,urgency:'high',topic:key.slice(0,32),timeout:5000,vapidDetails:{subject:'mailto:info@nvo.academy',publicKey:vapid.publicKey,privateKey:vapid.privateKey}});
+      await push.sendNotification(latest.subscription,JSON.stringify({title:general?(personal?'NVO proefportaal · persoonlijke melding':'NVO proefportaal · aanwezigheidsmelding'):'NVO proefportaal · '+identity.label,body:message,tag:'nvo-'+key.slice(0,24)}),{TTL:personal?3600:300,urgency:personal?'normal':'high',topic:key.slice(0,32),timeout:5000,vapidDetails:{subject:'mailto:info@nvo.academy',publicKey:vapid.publicKey,privateKey:vapid.privateKey}});
       sent++;
      }catch(error){
       failed++;status='failed';

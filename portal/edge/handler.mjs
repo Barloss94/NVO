@@ -1,4 +1,5 @@
 import {makeDemoPush} from './demo-push.mjs';
+import {notificationsEnabled,NOTIFICATIONS_VERSION,normalizeNotifications,notifyPlanningTransition,notificationView,markNotificationsRead} from '../../src/lib/portal/notifications.mjs';
 import {demoPlanningView} from './demo-planning-view.mjs';
 import {bindDemoPlanningCommand} from './demo-planning-authority.mjs';
 import {registeredDemoIdentity,demoIdentitiesEnabled} from './demo-identities.mjs';
@@ -73,8 +74,11 @@ export function makeHandler(env,fetcher=fetch,push){
    const user=session.user_id;
    const members=await db('nvo_cms_members?user_id=eq.'+user+'&select=user_id');
    if(members.length)return json(403,{error:'Geen toegang tot proefportaal.'});
-   const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
-   if(!active)return json(401,{error:'Log opnieuw in.'});
+   // A visible inbox poll is passive: it must neither renew the parent session nor take a write lock.
+   if(operationPath!=='notifications'){
+    const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
+    if(!active)return json(401,{error:'Log opnieuw in.'});
+   }
    const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
    const scoped=demoIdentitiesEnabled(env);
    const identityEnabled=async id=>{if(!/^(admin|planner|coordinator-[12]|employee-[1-6])$/.test(id||''))return false;const rows=await db('nvo_portal_demo_identities?id=eq.'+id+'&enabled=eq.true&select=id,role,employee_id,enabled');return rows.length===1&&!!registeredDemoIdentity(env,rows[0]);};
@@ -99,7 +103,8 @@ export function makeHandler(env,fetcher=fetch,push){
     const result=await pushService.operation(operation,user,identity,input,now);
     return json(result.status,result);
    }
-   if(operation==='planning'||operation==='planning-change'||operation==='planning-export'){
+   if(['planning','planning-change','planning-export','notifications','notifications-read'].includes(operation)){
+    if(operation.startsWith('notifications')&&(!scoped||!notificationsEnabled(env)))return json(404,{error:'Meldingencentrum niet beschikbaar.'});
     const path='nvo_portal_demo_planning?user_id=eq.'+user;
     const [row]=await db(path+'&select=version,state');
     const seed=initialPlanning();
@@ -108,7 +113,7 @@ export function makeHandler(env,fetcher=fetch,push){
     const workforceEnabled=scoped&&env.NVO_PORTAL_WORKFORCE_TEST==='true';
     // Never let an unscoped or disabled deployment bypass a previously active gate.
     if(state.workforce&&!workforceEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
-    if(workforceEnabled){state.workforce??=initialWorkforce();normalizeWorkforce(state,now);}
+    if(workforceEnabled){state.workforce??=initialWorkforce();if(notificationsEnabled(env))state.workforce.notificationsVersion=NOTIFICATIONS_VERSION;normalizeWorkforce(state,now);}
     const functionsEnabled=workforceEnabled&&env.NVO_PORTAL_FUNCTIONS_TEST==='true';
     if(state.deployment&&!functionsEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(functionsEnabled){state.deployment??=initialDeployment();normalizeDeployment(state);}
@@ -124,8 +129,16 @@ export function makeHandler(env,fetcher=fetch,push){
     const workTimeEnabled=hoursEnabled&&env.NVO_PORTAL_WORK_TIME_TEST==='true';
     if(state.hours?.complianceVersion&&!workTimeEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(workTimeEnabled)state.hours.complianceVersion=1;
+    const noticeEnabled=workTimeEnabled&&notificationsEnabled(env);
+    if(state.workforce?.notificationsVersion&&!noticeEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
+    if(noticeEnabled){state.workforce.notificationsVersion=NOTIFICATIONS_VERSION;normalizeNotifications(state,now);}
     const visible=s=>scoped?demoPlanningView(s,identity,now):s;
     if(operation==='planning')return json(200,{version,state:visible(state)});
+    if(operation==='notifications'){
+     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-notices:'+user,p_limit:20,p_seconds:60})});
+     if(allowed!==true)return json(429,{error:'Meldingen tijdelijk niet bijgewerkt.'});
+     return json(200,{version,notices:notificationView(state,identity)});
+    }
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
     if(operation==='planning-export'){
      try{return json(200,{version,document:instructionExport(visible(state),scoped?bindDemoPlanningCommand(identity,input,state):input)});}catch(e){return json(403,{error:e.message});}
@@ -135,8 +148,10 @@ export function makeHandler(env,fetcher=fetch,push){
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-planning:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});
     let next;try{
-     const command=scoped?bindDemoPlanningCommand(identity,input.command,state):input.command;
-     if(hoursCommands.includes(command.kind)){
+     const readOnly=operation==='notifications-read';
+     const command=readOnly?{kind:'notifications-read'}:scoped?bindDemoPlanningCommand(identity,input.command,state):input.command;
+     if(readOnly){next=markNotificationsRead(state,identity,input.ids,now);}
+     else if(hoursCommands.includes(command.kind)){
       if(!hoursEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
       next=applyHoursCommand(state,command,now);
      }else if(personnelCommands.includes(command.kind)){
@@ -161,6 +176,7 @@ export function makeHandler(env,fetcher=fetch,push){
      if(personnelEnabled)normalizePersonnelRequests(next,now);
      if(hoursEnabled)enforceHoursIntegrity(state,next);
      if(workTimeEnabled)enforceWorkTimeTransition(state,next,command,now);
+     if(noticeEnabled)notifyPlanningTransition(state,next,now,version+1);
      if(openServicesEnabled&&new TextEncoder().encode(JSON.stringify(next)).length>475000)throw Error('De oefenplanning is vol.');
     }catch(e){return json(400,{error:e.message});}
     const data={version:version+1,state:next,updated_at:now.toISOString()};
@@ -169,6 +185,10 @@ export function makeHandler(env,fetcher=fetch,push){
      if(!rows.length)return json(409,{error:'Planning is gewijzigd. Vernieuw de planning.'});
     }else{
      try{await db('nvo_portal_demo_planning',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({...data,user_id:user})});}catch{return json(409,{error:'Planning kon niet worden opgeslagen. Vernieuw de planning.'});}
+    }
+    if(operation==='notifications-read'){
+     const withoutInbox=value=>{const copy=structuredClone(value);if(copy?.workforce){delete copy.workforce.notices;delete copy.workforce.notificationsVersion;}return JSON.stringify(copy);};
+     return json(200,{previousVersion:version,version:version+1,notices:notificationView(next,identity),planningChanged:withoutInbox(row?.state)!==withoutInbox(next)});
     }
     return json(200,{version:version+1,state:visible(next)});
    }

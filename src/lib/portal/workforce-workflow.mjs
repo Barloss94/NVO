@@ -222,5 +222,5 @@ export function workforceView(state,identity){
  if(identity.role==='planner'&&identity.id==='planner'||identity.role==='admin'&&identity.id==='admin')return {...structuredClone(w),notices:w.notices.filter(n=>n.recipient===identity.id),conflicts:vacationConflicts(state)};
  const employee=identity.employeeId;
  check(person(employee),'Geen bevoegdheid.');
- return {profiles:{[employee]:structuredClone(w.profiles[employee]??emptyProfile())},vacations:structuredClone(w.vacations.filter(v=>v.employee===employee)),consultations:structuredClone(w.consultations.filter(c=>c.scope.employee===employee)),legalReviews:[],notices:structuredClone(w.notices.filter(n=>n.recipient===employee)),audit:[],conflicts:vacationConflicts(state).filter(c=>c.employee===employee)};
+ return {...(w.notificationsVersion?{notificationsVersion:w.notificationsVersion}:{}),profiles:{[employee]:structuredClone(w.profiles[employee]??emptyProfile())},vacations:structuredClone(w.vacations.filter(v=>v.employee===employee)),consultations:structuredClone(w.consultations.filter(c=>c.scope.employee===employee)),legalReviews:[],notices:structuredClone(w.notices.filter(n=>n.recipient===employee)),audit:[],conflicts:vacationConflicts(state).filter(c=>c.employee===employee)};
 }

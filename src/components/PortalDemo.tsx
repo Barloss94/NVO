@@ -1,6 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
 import PortalPlanning from './PortalPlanning';
-import PortalPushControls from './PortalPushControls';
 import DemoIdentitySwitcher,{type DemoIdentity} from './DemoIdentitySwitcher';
 import {createDemoIdentityClient} from '../lib/portal/demo-identity-client.mjs';
 import {getCmsToken,setCmsToken,subscribeCmsSession,cmsSessionRequest} from '../lib/cms/browser-session';
@@ -25,7 +24,12 @@ export default function PortalDemo(){
   const headers=new Headers(opts.headers);
   if(mode==='scoped'){
    if(!identity)throw Error('Kies een testaccount.');
-   headers.set('X-NVO-Demo-Identity',await client.token(identity.id));
+   if(path==='notifications'){
+    // Silent reads must not renew the identity or extend the parent session.
+    const current=client.current();
+    if(!current||current.id!==identity.id||current.expiresAt<=Date.now())throw Error('Vernieuw de planning om meldingen opnieuw op te vragen.');
+    headers.set('X-NVO-Demo-Identity',current.token);
+   }else headers.set('X-NVO-Demo-Identity',await client.token(identity.id));
   }
   return call(token,path,{...opts,headers:Object.fromEntries(headers)});
  };
@@ -85,7 +89,6 @@ export default function PortalDemo(){
  {mode==='loading'||mode==='error'?<section className="nvo-card"><p role="status">{mode==='loading'?'Testaccounts laden…':error}</p>{mode==='error'&&<button className="nvo-button nvo-button--outline" onClick={()=>setRetry(r=>r+1)}>Opnieuw proberen</button>}</section>:<>
  {mode==='scoped'&&<DemoIdentitySwitcher items={identities} selected={identity?.id??''} busy={switching||busy} onSelect={next=>void selectIdentity(next)}/>}
  {mode==='scoped'&&error&&<p role="alert">{error}</p>}
- {mode==='scoped'&&identity?.employeeId&&!switching&&<PortalPushControls key={identity.id} identity={identity} call={scopedCall}/>}
  <div className="flex flex-wrap gap-2"><button type="button" aria-pressed={section==='planning'} className={'nvo-button '+(section==='planning'?'nvo-button--primary':'nvo-button--outline')} onClick={()=>setSection('planning')}>Planning</button>{(mode==='legacy'||identity?.role==='admin')&&<button type="button" aria-pressed={section==='documents'} className={'nvo-button '+(section==='documents'?'nvo-button--primary':'nvo-button--outline')} onClick={()=>setSection('documents')}>Documenten en proefuploads</button>}</div>
  {switching?<p role="status">Testaccount wisselen…</p>:section==='planning'?<PortalPlanning key={identity?.id??'legacy'} identity={identity??undefined} call={scopedCall}/>:<><p className="text-sm">Vaste oefenscenario’s voor documentroutes en veilige uploads. Bij Planning vindt u de dynamische project- en postinstructies.</p>
  <div className="grid gap-5 md:grid-cols-[235px_minmax(0,1fr)]"><aside className="nvo-card self-start"><h2 className="text-xl mb-3">Documenten</h2><nav aria-label="Portaalmenu" className="grid gap-2">{(Object.keys(routes) as Route[]).map(r=><button type="button" key={r} aria-current={r===route?'page':undefined} onClick={()=>changeRoute(r)} className={'text-left rounded-lg px-3 py-2 '+(r===route?'bg-nvo-navy text-white':'border border-nvo-steel')}>{routes[r].label}</button>)}</nav></aside>

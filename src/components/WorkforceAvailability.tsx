@@ -9,7 +9,7 @@ type Profile={weekly:Weekly[];exceptions:Dated[];revision:number;updatedAt:strin
 type Vacation={id:string;employee:string;from:string;to:string;status:string;receivedAt:string;deadlineDate:string;decisionReason:string;changes:{id:string;from:string;to:string;reason:string}[]};
 type Scope={kind:'shift'|'vacation';employee:string;shift?:string;date?:string;start?:string;end?:string;overnight?:boolean;vacationId?:string;from?:string;to?:string};
 type Consultation={id:string;scope:Scope;channel:string;createdBy:string;createdAt:string;outcome:string;conditions:string;disputedAt:string|null;disputeReason:string;source:string};
-export type WorkforceState={profiles:Record<string,Profile>;vacations:Vacation[];consultations:Consultation[];legalReviews:any[];notices:{id:string;recipient:string;title:string;message:string;at:string;readAt:string|null}[];audit:any[];conflicts:{shift:string;employee:string}[]};
+export type WorkforceState={notificationsVersion?:number;profiles:Record<string,Profile>;vacations:Vacation[];consultations:Consultation[];legalReviews:any[];notices:{id:string;recipient:string;title:string;message:string;at:string;readAt:string|null}[];audit:any[];conflicts:{shift:string;employee:string}[]};
 type State=ReturnType<typeof initialPlanning>&{workforce?:WorkforceState};
 type Save=(kind:string,value:Record<string,unknown>)=>Promise<boolean>;
 const input='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text-nvo-navy';
@@ -88,7 +88,7 @@ function PlannerWorkforce({state,w,busy,save,admin,preset}:{state:State;w:Workfo
 export default function WorkforceAvailability({state,role,employee,admin,busy,save,preset}:{state:State;role:'planner'|'employee'|'coordinator';employee:string;admin:boolean;busy:boolean;save:Save;preset?:{employee:string;shift:string}}){
  const w=state.workforce;if(!w)return null;
  return <section className="nvo-card grid gap-5" aria-label={role==='planner'?'Beschikbaarheid en vakantie':'Mijn beschikbaarheid en vakantie'}><h3 className="text-xl">{role==='planner'?'Beschikbaarheid en vakantie':'Mijn beschikbaarheid en vakantie'}</h3>
- <NoticeList w={w} busy={busy} save={save}/>
+ {!w.notificationsVersion&&<NoticeList w={w} busy={busy} save={save}/>}
  {role==='planner'?<PlannerWorkforce state={state} w={w} busy={busy} save={save} admin={admin} preset={preset}/>:<><ProfileEditor profile={w.profiles[employee]??empty} employee={employee} busy={busy} save={save}/>
  <form className="grid gap-2" aria-label="Vakantie aanvragen" onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);await save('workforce-vacation-request',{id:random(),from:str(f,'from'),to:str(f,'to')});}}><h4 className="font-bold">Vakantie aanvragen</h4><label>Van<input type="date" name="from" className={input} required/></label><label>Tot en met<input type="date" name="to" className={input} required/></label><button className={primary} disabled={busy}>Vakantieaanvraag indienen</button></form><VacationList w={w} busy={busy} save={save} planner={false}/><h4 className="font-bold">Overlegverzoeken en registraties</h4>{w.consultations.length===0&&<p>Geen overlegregistraties.</p>}{[...w.consultations].reverse().map(c=><OwnConsultation key={c.id} c={c} busy={busy} save={save}/>)}
  {w.conflicts.length>0&&<p className="font-semibold">Een bestaande dienst valt samen met vastgestelde vakantie. Neem contact op met de planner; de dienst verdwijnt niet automatisch.</p>}</>}

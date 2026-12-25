@@ -355,3 +355,58 @@ Bronnen:
 - https://www.rijksoverheid.nl/documenten/vraag-en-antwoord/arbeidsovereenkomst-en-cao/welke-contracten-zijn-er-voor-oproepkrachten
 - Arbeidstijdenwet, BWBR0007671, art. 4:2, 5:2, 5:3, 5:5, 5:6, 5:7 en 5:8.
 - https://www.rijksoverheid.nl/themas/werk/vakantiedagen-en-vakantiegeld/vraag-en-antwoord/werktijden/ben-ik-verplicht-om-op-zondag-te-werken
+
+### A06 – Centraal meldingencentrum en beveiligde proefpush
+
+De aanvullende ontwikkelvlag `NVO_PORTAL_NOTIFICATIONS_TEST=true` vereist
+alle A01–A05b-vlaggen en geverifieerde testidentiteiten. Productie- en
+demo-uitschakelvlaggen blijven leidend. Zodra de opgeslagen proefplanning
+de A06-versie bevat, kan uitschakeling niet stilzwijgend een oudere planning
+of onbeveiligde inbox openen. Geen activering in de live Supabase-omgeving.
+
+- Eén persoonlijke inbox boven de planning, voor alle tien testidentiteiten:
+  ongelezen aantal, filter, geschiedenis, per bericht of zichtbare berichten
+  als gelezen markeren, categorie en route naar het relevante onderdeel.
+  De eerdere meldingenlijst bij beschikbaarheid wordt alleen bij A06 vervangen.
+- Bestaande A01/A03/A04-gebeurtenissen blijven behouden; nieuwe of materieel
+  gewijzigde eigen vrijgegeven diensten, wijzigingen van toegankelijke posten,
+  functie of briefing, en vervallen eigen toewijzingen worden aangevuld.
+  Bestaande meldingen over eenzelfde toewijzingshandeling worden niet dubbel
+  aangemaakt. Er wordt geen nieuwe destructieve dienstannuleringsfunctie
+  toegevoegd; verwijderen van een toewijzing of wegvallen van vrijgave wordt
+  wel gesignaleerd.
+- Een eenmalige melding 24 uur vóór de bestaande **nominale proefbeslistermijn**
+  voor vakantie. Een afgesloten interesse krijgt een persoonlijke, neutrale
+  melding zonder informatie over andere kandidaten. Deze tijdafhankelijke
+  gebeurtenissen hebben stabiele sleutel/tijd en worden op de server uit de
+  bestaande status afgeleid; ze worden met de eerstvolgende geldige wijziging
+  bewaard. Geen nieuwe juridische beslistermijn of automatische afwijzing.
+- Gebeurtenissen bij planningswijzigingen en leesstatus worden in dezelfde
+  versiegecontroleerde JSON-werkruimte atomair opgeslagen. Lezen van de inbox
+  geeft uitsluitend gegevens van de geverifieerde identiteit; een verzoek met
+  een vreemd bericht-ID wordt volledig afgewezen. Bij een gewijzigd rooster
+  wordt nooit alleen de planningsversie opgehoogd zonder de gegevens bij te
+  werken.
+- Elke minuut een stille, beperkte inboxcontrole indien de pagina zichtbaar
+  is; geen volledige roosterherlaadactie, geen wijziging van de laatste
+  gebruikersactiviteit en geen automatische vernieuwing van de identiteitssessie.
+  Handmatig vernieuwen blijft beschikbaar. Bij verlopen sessie opnieuw via
+  de bestaande actieve planningsroute verifiëren.
+- Bestaande proefpushconfiguratie, opt-in per apparaat/testidentiteit,
+  minuuttaak, endpointvalidatie, verval en claimtabel hergebruikt. A06 geeft
+  planner/directie ook toegang tot opt-in. Belangrijke ongelezen gebeurtenissen
+  kunnen maximaal een dag na het optreden worden aangeboden, uitsluitend na
+  opt-in en zolang de voor het bericht relevante actie nog openstaat.
+  Minder urgente berichten (o.a. nieuwe interesse en intrekking) blijven
+  uitsluitend in het portaal. Op het vergrendelde scherm staat alleen een
+  algemene verwijzing; geen naam, reden, persoonsgegevens of beschikbaarheid.
+  De bestaande check-in-/out-herinneringen op -15, +5 en +15 minuten blijven
+  behouden. De claim per ontvanger/apparaat/gebeurtenis voorkomt dubbele push.
+  Bij een onzekere/definitief mislukte pushaanbieding geen blinde automatische
+  herhaling: het bericht blijft in het portaal. Aflevering op een werkelijk
+  apparaat vereist na proefpublicatie opt-in en een afzonderlijke praktijktest.
+
+Geen e-mail, sms, nieuwe accounts, echte berichten of databasewijzigingen
+worden door deze ontwikkelstap geactiveerd. Geen hergebruik van echte
+personeelsdata. De browser- en integratietests gebruiken een fictieve
+database en gesimuleerde pushdienst.
