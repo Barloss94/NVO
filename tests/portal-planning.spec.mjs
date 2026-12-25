@@ -4,6 +4,7 @@ import {listDemoIdentities} from '../portal/edge/demo-identities.mjs';
 import {initialPlanning} from '../src/lib/portal/planning.mjs';
 for(const width of [390,1440])test('Planning roles, post assignment and navigation '+width,async({page})=>{
  test.setTimeout(120000);
+ page.setDefaultTimeout(15000);
  await page.setViewportSize({width,height:900});
  let state=initialPlanning(),version=0,authorized=false,logins=0;
  state.shifts[0].coordinator='m7';
@@ -90,7 +91,7 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  const partnerId=state.inhuurPartners[0].id;
  await expect(register.getByTestId('inhuurpartner-'+partnerId)).toContainText('Actief');
  await page.getByRole('button',{name:'Medewerkers inplannen',exact:true}).click();
- await page.getByLabel('Inhuurpartner',{exact:true}).selectOption(partnerId);
+ await page.getByRole('combobox',{name:'Inhuurpartner',exact:true}).selectOption(partnerId);
  await page.getByLabel('Aantal inhuurmedewerkers').fill('2');
  await page.getByRole('button',{name:'Inhuurplaatsen toevoegen'}).click();
  await expect(page.getByText('Inhuurplaatsen toegevoegd.',{exact:true})).toBeVisible();

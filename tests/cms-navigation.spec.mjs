@@ -62,6 +62,7 @@ for(const mobile of [false,true])test('CMS menu login, navigation, logout and re
  expect(logins).toBe(2);
  await open();await expect(nav.getByRole('link',{name:'Websitebeheer',exact:true})).toBeVisible();
  await nav.getByRole('button',{name:'Uitloggen',exact:true}).click();
+ await expect(page.getByLabel('Wachtwoord')).toBeVisible();await expect.poll(()=>logouts).toBe(2);
  await page.reload();await expect(page.getByLabel('Wachtwoord')).toBeVisible();
  expect(await page.evaluate(()=>sessionStorage.getItem('nvo.cms.v2.demo'))).toBeNull();
  await page.getByLabel('Wachtwoord').fill('browser-fixture');await page.getByRole('button',{name:'Inloggen',exact:true}).click();
