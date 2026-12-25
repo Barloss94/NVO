@@ -14,9 +14,9 @@ const labels=functionLabels as Record<string,string>;
 const name=(id:string)=>employees.find(e=>e.id===id)?.name??id;
 const eligibleLabel=(p:FunctionProfile,f:string)=>labels[f]+(f==='brl'?' · nog niet inzetbaar':p.validThrough[f]?' · t/m '+p.validThrough[f]:' · zonder proefeinddatum');
 export const assignmentFunctionNames=(a:Allocation|null|undefined)=>a?[a.primary,...a.additional].map(f=>labels[f]).join(' + '):'';
-export function FunctionFields({lead=false,allocation}:{lead?:boolean;allocation?:Allocation|null}){
+export function FunctionFields({lead=false,allocation,initialPrimary}:{lead?:boolean;allocation?:Allocation|null;initialPrimary?:string}){
  const options=activeFunctions.filter(f=>f!=='coordinator');
- const [main,setMain]=useState(lead?'coordinator':allocation?.primary??'traffic'),[extra,setExtra]=useState<string[]>(allocation?.additional??[]);
+ const [main,setMain]=useState(lead?'coordinator':allocation?.primary??initialPrimary??'traffic'),[extra,setExtra]=useState<string[]>(allocation?.additional??[]);
  return <fieldset className="grid gap-2 border rounded-lg p-3"><legend className="font-semibold">Inzetfuncties voor deze dienst</legend>
  {lead?<><p>Primair: Coördinator</p><input type="hidden" name="primaryFunction" value="coordinator"/></>:<label>Primaire inzetfunctie<select name="primaryFunction" className={field} value={main} onChange={e=>{setMain(e.target.value);setExtra(old=>old.filter(f=>f!==e.target.value));}}>{options.map(f=><option key={f} value={f}>{labels[f]}</option>)}</select></label>}
  <p>Aanvullende inzetfuncties (optioneel)</p>

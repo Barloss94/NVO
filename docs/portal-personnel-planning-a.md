@@ -196,3 +196,31 @@ toegevoegd. Inhuur blijft apart. Wijzigingen en verwijderde toewijzingen
 worden historisch bewaard; functieaanpassing na tijdregistratie is geblokkeerd.
 Dit is de basis voor openstaande diensten en interesse (A03), nog geen
 open-dienstenpublicatie, echte kwalificatieregistratie of urenberekening.
+
+### A03 – Openstaande diensten en interesse
+
+De ontwikkelproef vereist aanvullend `NVO_PORTAL_OPEN_SERVICES_TEST=true`
+naast de A01- en A02-instellingen. De planner stelt een vrijgegeven dienst
+met ingestelde benodigde functieaantallen expliciet open. Alleen werkelijk
+open plaatsen voor eigen medewerkers worden getoond; inhuur blijft apart. Medewerkers zien uitsluitend passend aanbod
+voor hun fictief geldige eigen functiebevoegdheden, plus hun eigen interesses;
+geen namen of interesses van anderen, postinstructies, meldlocatie of
+aanwezigheidsinformatie. Een coördinator mag voor beide inzetfuncties
+interesse aangeven. Een interesse is vrijblijvend en reserveert niets;
+intrekken is mogelijk zolang de interesse actief is. De planner kan ook
+iemand kiezen die geen interesse heeft aangegeven. De kandidaatknop opent
+het normale planningsformulier met vooraf ingevulde kandidaat/functie.
+Beschikbaarheidsoverleg, functiebevoegdheid en bestaande servercontroles
+blijven gelden. Bij definitieve toewijzing ontvangt de medewerker een
+persoonlijke portaalmelding en ziet de status Toegewezen.
+
+Om verouderde interesse te voorkomen sluit de proef openstelling bij
+aanvang van de dienst (Amsterdamse tijd) of een materiële wijziging aan
+datum, tijd of meldlocatie. Een reeds toegewezen medewerker wordt niet
+als kandidaat voor dezelfde dienst getoond. Een gevulde functieplaats
+verdwijnt uit het overzicht; actieve niet-geselecteerde interesses sluiten.
+Als er later opnieuw een plaats vrijkomt terwijl de dienst nog openstaat
+kan opnieuw interesse worden aangegeven; oude interesses worden nooit
+automatisch gereactiveerd. Intrekken, sluiten en toewijzen bewaren de
+interessehistorie. Geen mail/push geactiveerd; A06 volgt. De proefomgeving
+en testidentiteiten blijven gescheiden van definitieve publicatie.
