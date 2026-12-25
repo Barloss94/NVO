@@ -67,7 +67,7 @@ export function workTimeAssessment(state,employee,shift,options={}){
   if(prior<0)findings.push(next);else if(rank[level]>rank[findings[prior].level]||rank[level]===rank[findings[prior].level]&&value>findings[prior].value)findings[prior]=next;
  };
  const partial=(code,message,detail)=>addFinding(code,'incomplete',message,detail);
- if(!candidate||candidate.invalid){partial('time','Diensttijd niet eenduidig of niet meer actueel.','Controleer datum, zomertijd en werkregistratie.');return {ruleset:WORK_TIME_RULESET,findings};}
+ if(!candidate||candidate.invalid){addFinding('time',candidate?.invalid&&shift.date>=day(now)?'block':'incomplete','Diensttijd niet eenduidig of niet meer actueel.','Controleer datum, zomertijd en werkregistratie.');return {ruleset:WORK_TIME_RULESET,findings};}
  const a=candidate.a,b=candidate.b;
  const all=[candidate,...items.map(s=>record(state,s,employee,now)).filter(Boolean)];
  if(all.some(r=>r.invalid))partial('invalid','Minstens één andere dienst heeft een onduidelijke tijd.','Controleer de bronregistratie; deze diensturen zijn niet meegenomen.');
@@ -160,8 +160,12 @@ export function enforceWorkTimeTransition(before,after,command,now=new Date()){
  if(!after.hours?.complianceVersion)return;
  const published={...after,shifts:after.shifts.filter(s=>s.status==='published')};
  for(const shift of published.shifts){
-  const old=before.shifts.find(s=>s.id===shift.id);let end;try{[,end]=shiftInterval(shift);}catch{continue;}if(end<=+now)continue;
-  const changed=!old||old.status!=='published'||signature(shift)!==signature(old);
+  const old=before.shifts.find(s=>s.id===shift.id),changed=!old||old.status!=='published'||signature(shift)!==signature(old);
+  let end;try{[,end]=shiftInterval(shift);}catch{
+   const affected=people(after,shift).some(employee=>changed||!old||!assigned(before,old,employee));
+   if(affected&&shift.date>=day(+now))throw Error('Arbeidstijdencontrole (proef): diensttijd is door zomertijd of ongeldige tijd niet eenduidig. Pas de diensttijd aan.');
+   continue;
+  }if(end<=+now)continue;
   for(const employee of people(after,shift)){
    const planChanged=command.kind==='hours-plan-breaks'&&command.value?.id===shift.id&&command.value?.employee===employee;
    if(!changed&&!planChanged&&assigned(before,old,employee))continue;

@@ -26,7 +26,8 @@ test('exact standard service/pause boundaries, incomplete plans, DST, no fake le
  const z=duty(f,'2027-03-28','01:00','04:00',{});
  assert.equal(has(assessed(f,z),'duty-12'),false);
  const z2=duty(f,'2027-10-31','02:30','04:00');
- assert.ok(has(assessed(f,z2),'time','incomplete'));
+ assert.ok(has(assessed(f,z2),'time','block'));
+ const previous=structuredClone(f.s);previous.shifts.find(s=>s.id===z2.id).status='draft';assert.throws(()=>enforceWorkTimeTransition(previous,f.s,{kind:'publish'},now),/zomertijd/);
 });
 test('calendar week and forward-looking 4-week / 16-week rolling limits',()=>{
  const f=seed();let target;

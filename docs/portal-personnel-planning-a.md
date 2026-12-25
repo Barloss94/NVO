@@ -328,7 +328,7 @@ vrijgegeven inzet (inclusief toewijzing via personeelsverzoek of
 open dienst en wijzigingen van pauzeplannen na vrijgave) wordt bij een
 geconstateerde harde standaardoverschrijding geweigerd. Bijvoorbeeld een
 toekomstige dienst van meer dan 12 uur zonder voldoende vastgelegd
-pauzeplan. Conceptplanning en registratie van daadwerkelijk gemaakte
+pauzeplan of een niet eenduidige lokale tijd bij de zomer-/wintertijdwisseling. Conceptplanning en registratie van daadwerkelijk gemaakte
 uren blijven mogelijk. De atomaire planningmutatie wordt volledig
 geweigerd; niemand kan de beperking via een andere commandoroute
 omzeilen. Geen automatische cao- of bedrijfsnood-uitzondering.
