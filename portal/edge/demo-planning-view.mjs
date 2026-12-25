@@ -20,6 +20,8 @@ export function demoPlanningView(state,identity){
  // Return only each service's authorized effective records, never raw templates or overrides.
  shifts:shifts.map(s=>{const visible=views.find(v=>v.shift.id===s.id).posts;return {...s,staffingDelegated:ownShift(s.id)&&s.staffingDelegated===true,staffingPermissionAt:ownShift(s.id)?s.staffingPermissionAt:null,postIds:visible.map(p=>p.id),postSnapshots:visible,postOverrides:[]};}),
  assignments:state.assignments.filter(a=>ids.has(a.shift)&&(a.employee===person||ownShift(a.shift))),
+ // The directory and cross-service history are planner-only. The coordinator receives only the service's slots.
+ inhuurPartners:[],
  external:(state.external??[]).filter(a=>ownShift(a.shift)),
  attendance:(state.attendance??[]).filter(a=>ids.has(a.shift)&&(a.person===person||ownShift(a.shift))),
  attendanceLog:[],

@@ -1,13 +1,15 @@
 // Isolated synthetic roster. All changes go through the authenticated demo API.
 /** @typedef {{id:string,project:string,number?:string,name:string,zone:string,lat:number,lon:number,instruction:string}} PlanningPost */
 /** @typedef {{postId:string,name:string|null,instruction:string|null}} PostOverride */
+/** @typedef {{id:string,name:string,active:boolean,createdAt:string|null,updatedAt:string|null}} InhuurPartner */
+/** @typedef {{id:string,shift:string,partnerId:string,partner:string,name:string}} ExternalSlot */
 export const employees=[...Array.from({length:6},(_,i)=>({id:'m'+(i+1),name:'Oefenmedewerker 0'+(i+1)})),{id:'m7',name:'Oefencoördinator 01'},{id:'m8',name:'Oefencoördinator 02'}];
 export const appNames={google:'Google Maps',waze:'Waze',apple:'Apple Kaarten',geo:'Standaard kaartapp (Android)'};
 export const initialPlanning=()=>({
  projects:[{id:'p1',name:'Proefevenement Haarlem',sector:'Mobiliteit & Evenementen',briefing:'Fictieve projectbriefing voor de demonstratie.',meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'}}],
  posts:/** @type {PlanningPost[]} */([{id:'post1',project:'p1',number:'1',name:'01 – Hoofdingang',zone:'noord',lat:52.38095,lon:4.63985,instruction:'Oefeninstructie hoofdingang. Geen echte verkeersinstructie.'},{id:'post2',project:'p1',number:'2',name:'02 – Parkeerterrein',zone:'noord',lat:52.38932,lon:4.65163,instruction:'Oefeninstructie parkeerterrein.'},{id:'post3',project:'p1',number:'3',name:'03 – Kruispunt',zone:'zuid',lat:52.3768,lon:4.6455,instruction:'Oefeninstructie kruispunt.'}]),
  shifts:[{id:'s1',project:'p1',date:'2027-01-15',start:'12:00',end:'22:00',overnight:false,coordinator:'m6',coordinatorException:false,staffingDelegated:false,staffingPermissionAt:/** @type {string|null} */(null),meeting:{name:'Centraal verzamelpunt',lat:52.38095,lon:4.63985,instruction:'Meld je bij het fictieve verzamelpunt.'},status:'published',briefing:'Fictieve dagbriefing.',postIds:['post1','post2','post3'],postSnapshots:/** @type {PlanningPost[]|null} */(null),postOverrides:/** @type {PostOverride[]} */([])}],
- external:/** @type {{id:string,shift:string,partner:string,name:string}[]} */([]),attendance:/** @type {{shift:string,person:string,checkIn:string|null,checkOut:string|null,recordedStart:string|null,recordedEnd:string|null}[]} */([]),attendanceLog:[],
+ inhuurPartners:/** @type {InhuurPartner[]} */([]),external:/** @type {ExternalSlot[]} */([]),attendance:/** @type {{shift:string,person:string,checkIn:string|null,checkOut:string|null,recordedStart:string|null,recordedEnd:string|null}[]} */([]),attendanceLog:[],
  staffingProposals:/** @type {{id:string,shift:string,requester:string,action:'assignment'|'unassign',assignment:{id:string,shift:string,employee:string,mode:string,postIds:string[],zone:string},base:{id:string,shift:string,employee:string,mode:string,postIds:string[],zone:string}|null,status:'pending'|'approved'|'rejected'|'withdrawn',createdAt:string,reviewedAt:string|null,reviewedBy:string|null,note:string}[]} */([]),
  incidents:/** @type {{id:string,shift:string,project:string,reporter:string,category:string,description:string,measures:string,location:string,followUp:boolean,occurred:string,createdAt:string}[]} */([]),
  assignments:[{id:'a1',shift:'s1',employee:'m1',mode:'fixed',postIds:['post1'],zone:''},{id:'a2',shift:'s1',employee:'m2',mode:'pending',postIds:[],zone:''},{id:'a3',shift:'s1',employee:'m3',mode:'flex',postIds:[],zone:''},{id:'a4',shift:'s1',employee:'m4',mode:'restricted',postIds:[],zone:'noord'}]
@@ -23,6 +25,46 @@ const date=v=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&!isNaN(Date.par
 const lookup=(list,key)=>list.find(x=>x.id===key);
 const assignmentSnapshot=a=>a?{id:a.id,shift:a.shift,employee:a.employee,mode:a.mode,postIds:[...a.postIds],zone:a.zone}:null;
 const sameAssignment=(a,b)=>JSON.stringify(assignmentSnapshot(a))===JSON.stringify(assignmentSnapshot(b));
+const partnerNameKey=name=>name.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl-NL');
+// Import only historical free-text partners, preserving slot IDs, names and times.
+// Legacy names have no known creation time and start inactive until explicitly enabled.
+function normalizeInhuur(state){
+ state.inhuurPartners??=[];
+ for(const slot of state.external){
+  if(slot.partnerId)continue;
+  const name=typeof slot.partner==='string'&&slot.partner.trim()?slot.partner.trim():'Onbekende oude inhuurpartner';
+  let partner=state.inhuurPartners.find(p=>partnerNameKey(p.name)===partnerNameKey(name));
+  if(!partner){
+   let n=1;while(state.inhuurPartners.some(p=>p.id==='legacy-inhuur-'+n))n++;
+   partner={id:'legacy-inhuur-'+n,name,active:false,createdAt:null,updatedAt:null};
+   state.inhuurPartners.push(partner);
+  }
+  slot.partnerId=partner.id;
+ }
+}
+export function externalCounts(state,slots){
+ const records=slots.map(slot=>({slot,attendance:attendanceFor(state,slot.shift,slot.id)}));
+ const arrived=records.filter(r=>!!r.attendance?.recordedStart).length;
+ const departed=records.filter(r=>!!r.attendance?.recordedEnd).length;
+ return {records,planned:slots.length,arrived,departed,present:arrived-departed,missing:slots.length-arrived};
+}
+export function externalGroups(state,shiftId){
+ const slots=(state.external??[]).filter(s=>s.shift===shiftId);
+ const keys=[...new Set(slots.map(s=>s.partnerId))];
+ return keys.map(partnerId=>{
+  const group=slots.filter(s=>s.partnerId===partnerId);
+  return {partnerId,name:(state.inhuurPartners??[]).find(p=>p.id===partnerId)?.name??group[0].partner,...externalCounts(state,group)};
+ });
+}
+export function externalPartnerHistory(state,partnerId){
+ const slots=(state.external??[]).filter(s=>s.partnerId===partnerId);
+ const ids=[...new Set(slots.map(s=>s.shift))];
+ return ids.map(id=>{
+  const shift=lookup(state.shifts,id);
+  return {shift,project:shift?lookup(state.projects,shift.project):null,...externalCounts(state,slots.filter(s=>s.shift===id))};
+ }).filter(h=>h.shift).sort((a,b)=>(b.shift.date+' '+b.shift.start).localeCompare(a.shift.date+' '+a.shift.start));
+}
+
 const canonicalNumber=v=>typeof v==='string'&&/^\d{1,4}$/.test(v)&&Number(v)>0?String(Number(v)):null;
 const nextNumber=used=>{let n=1;while(used.has(String(n)))n++;return String(n);};
 function normalizePostNumbers(posts){
@@ -61,6 +103,7 @@ export function normalizePlanning(previous){
  const state=structuredClone(previous);
  state.external??=[];state.attendance??=[];state.attendanceLog??=[];state.incidents??=[];state.staffingProposals??=[];
  normalizePostNumbers(state.posts);
+ normalizeInhuur(state);
  for(const p of state.projects){if(!Object.hasOwn(p,'meeting'))p.meeting=p.id==='p1'&&p.name==='Proefevenement Haarlem'?initialPlanning().projects[0].meeting:null;}
  for(const s of state.shifts){
   s.coordinatorException=Boolean(s.coordinatorException||s.coordinator&&!s.postIds.length);
@@ -166,6 +209,11 @@ export function applyPlanning(state,command,serverNow=new Date()){
    s.assignments=approved.assignments;
   }
   Object.assign(proposal,{status:v.decision==='approve'?'approved':'rejected',reviewedAt:at,reviewedBy:reviewActor,note:(v.note??'').trim()});
+ }else if(kind==='external-partner'){
+  check(actor==='planner'&&string(v.name)&&typeof v.active==='boolean','Alleen de planner kan een fictieve inhuurpartner beheren.');
+  const old=lookup(s.inhuurPartners,v.id),name=v.name.trim();
+  check(!s.inhuurPartners.some(p=>p.id!==v.id&&partnerNameKey(p.name)===partnerNameKey(name)),'Deze inhuurpartner bestaat al.');
+  upsert(s.inhuurPartners,{id:v.id,name,active:v.active,createdAt:old?old.createdAt:at,updatedAt:at},200);
  }else if(kind==='incident'){
   const shift=lookup(s.shifts,v.shift);
   const reporter=actor==='coordinator'?command.coordinator:command.employee;
@@ -186,9 +234,12 @@ export function applyPlanning(state,command,serverNow=new Date()){
    s.attendanceLog.push({shift:shift.id,person,action,actor,identity:actor==='employee'?command.employee:actor==='coordinator'?command.coordinator:'planner',at,before,after,reason});
   };
   if(kind==='external'){
-   check(actor==='planner'&&string(v.partner)&&!member(v.id)&&!lookup(s.external,v.id),'Alleen de planner kan een fictieve inhuurplaats toevoegen.');
-   check(s.external.length<200,'Maximum aantal inhuurplaatsen bereikt.');
-   s.external.push({id:v.id,shift:shift.id,partner:v.partner.trim(),name:''});
+   const partner=lookup(s.inhuurPartners,v.partnerId),count=v.count===undefined?1:v.count;
+   check(actor==='planner'&&partner?.active===true,'Kies als planner een actieve fictieve inhuurpartner uit het register.');
+   check(Number.isSafeInteger(count)&&count>=1&&count<=200&&s.external.length+count<=200,'Ongeldig aantal of maximum aantal oefeninhuurplaatsen bereikt.');
+   const ids=Array.from({length:count},(_,i)=>i===0?v.id:v.id+'-'+(i+1));
+   check(ids.every(key=>id(key)&&!member(key)&&!lookup(s.external,key)),'Inhuurplaats bestaat al of heeft een ongeldig ID.');
+   s.external.push(...ids.map(key=>({id:key,shift:shift.id,partnerId:partner.id,partner:partner.name,name:''})));
   }else if(kind==='external-remove'){
    const slot=lookup(s.external,v.id);
    check(actor==='planner'&&slot?.shift===shift.id&&!attendanceFor(s,shift.id,slot.id),'Inhuur met aanwezigheidsregistratie kan niet worden verwijderd.');

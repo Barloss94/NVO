@@ -148,9 +148,10 @@ test('employee check-in uses server clock and independent coordinator end time',
 });
 test('external slot requires planner; coordinator must register a name and arrival before end',()=>{
  const at=new Date('2027-01-15T21:00:00Z');
- const slot={kind:'external',actor:'planner',value:{id:'ext1',shift:'s1',partner:'Proefpartner'}};
+ const partner={kind:'external-partner',actor:'planner',value:{id:'partner1',name:'Proefpartner',active:true}};
+ const slot={kind:'external',actor:'planner',value:{id:'ext1',shift:'s1',partnerId:'partner1',count:1}};
  assert.throws(()=>applyPlanning(initialPlanning(),{...slot,actor:'coordinator'},at));
- let s=applyPlanning(initialPlanning(),slot,at);
+ let s=applyPlanning(applyPlanning(initialPlanning(),partner,at),slot,at);
  const cmd={kind:'attendance',actor:'coordinator',coordinator:'m6',value:{id:'ext1',shift:'s1',field:'recordedStart',localTime:'2027-01-15T12:00',name:'Fictieve medewerker'}};
  assert.throws(()=>applyPlanning(s,{...cmd,value:{...cmd.value,name:''}},at));
  assert.throws(()=>applyPlanning(s,{...cmd,value:{...cmd.value,field:'recordedEnd'}},at));
