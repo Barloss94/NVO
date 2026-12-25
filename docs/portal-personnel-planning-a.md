@@ -260,3 +260,38 @@ de coördinator ontvangt een generieke statusmelding zonder persoonlijke
 informatie over kandidaten. De bestaande posttoewijzing voor reeds
 toegewezen medewerkers blijft rechtstreeks mogelijk. Oude proefvoorstellen
 zijn bewaard en nog afhandelbaar; nieuwe aanvragen gebruiken A04.
+
+### A05a – Urenoverzicht en indicatief contractsaldo
+
+Aanvullende ontwikkelvlag: `NVO_PORTAL_HOURS_TEST=true` vereist geverifieerde
+testidentiteiten en A01–A04. Zonder deze vlag worden opgeslagen urenrecords
+niet via de proefomgeving vrijgegeven; geen activering in productie.
+Alleen planner en hoofdbeheerder zien dit register; coördinatoren en
+medewerkers ontvangen geen contractgegevens of urensaldo van anderen.
+Hoofdbeheerder beheert fictieve contractperiodes (ingangs- en optionele
+einddatum, vaste uren of oproepcontract, week/maand/jaar); mutaties hebben
+motivering en historie. Geen fictief contract wordt automatisch aangevuld.
+
+De planner ziet bevestigde gewerkte tijd, voorlopige aanwezigheid, resterende
+planning (inclusief herkenbare concepturen), verwacht totaal en het verschil
+met contracturen, voor een gekozen periode. Deelperiodes worden naar
+kalenderdagen geschat; dit is geen loonberekening of overwerkbesluit.
+Check-in/out is aanwezigheid en wordt niet zonder bevestiging als netto
+werktijd beschouwd. Onvolledige registraties maken het saldo onbekend;
+pauzes worden alleen afgetrokken wanneer expliciet vastgelegd. De planner
+bevestigt daadwerkelijke begin/eindtijd en pauzes met motivering. Eerdere
+aanwezigheidsregistraties blijven behouden. Bevestigde werktijd kan niet
+door het verwijderen of wijzigen van een dienst verdwijnen. Vastgestelde
+verlofuren blijven afzonderlijk zichtbaar en worden niet als werktijd geteld.
+De planner ziet vóór toewijzing ook het verwachte effect op het contractsaldo.
+Een contractoverschrijding is op zichzelf géén automatische blokkade.
+
+Beperkte indicatieve signalen betreffen dienstduur, pauzes, dagelijkse rust
+en weekuren volgens algemene Nederlandse regels; er is nog geen volledige
+Arbeidstijdenwet- of cao-toets. A05b werkt onder meer voortschrijdende
+referentieperioden, nachtdiensten, weekrust, toepasselijke afwijkingen,
+oproeptermijnen, reistijd/andere arbeid en juridische besluitvorming uit.
+Geen signaalvrij resultaat is een toestemming om iemand in te plannen.
+Referentie: https://www.rijksoverheid.nl/onderwerpen/werktijden .
+Voor definitieve ingebruikname: geldende Nederlandse wetgeving, cao en
+contractafspraken verifiëren en echte gegevens en bevoegdheden valideren.
