@@ -57,7 +57,8 @@ for(const width of [390,1440])test('A04: personnel requests, private review and 
  await expect(panel().getByText('Extra personeel · Verkeersregelaar · 2 gevraagd',{exact:true})).toBeVisible();
  expect(state.assignments).toHaveLength(4);
  await panel().getByRole('button',{name:'Verzoek intrekken'}).click();
- await expect(panel().getByText('Geen openstaande verzoeken.',{exact:true})).toBeVisible();
+ await expect(panel().getByTestId('personnel-empty')).toHaveText('Geen openstaande verzoeken.');
+ await expect.poll(()=>state.personnelRequests.requests[0].status).toBe('withdrawn');
  await form.getByLabel('Soort verzoek').selectOption('specific');
  await form.getByLabel('Gewenste medewerker').selectOption('m5');
  await form.getByRole('button',{name:'Verzoek indienen'}).click();
@@ -67,7 +68,7 @@ for(const width of [390,1440])test('A04: personnel requests, private review and 
  await planner.getByRole('button',{name:'Verzoek beoordelen'}).click();
  await planner.getByLabel('Interne toelichting (niet zichtbaar voor coördinator)').fill('Interne fictieve toelichting');
  await planner.getByRole('button',{name:'Verzoek afwijzen'}).click();
- await expect(planner.getByText('Geen openstaande verzoeken.',{exact:true})).toBeVisible();
+ await expect(planner.getByTestId('personnel-empty')).toBeVisible();
  await switchTo('coordinator-1');
  await panel().getByRole('button',{name:'Afgehandeld',exact:true}).click();
  await expect(panel().getByText('Afgewezen',{exact:true})).toBeVisible();
@@ -109,7 +110,7 @@ for(const width of [390,1440])test('A04: personnel requests, private review and 
  planner=await plannerPanel();
  await planner.getByRole('button',{name:'Verzoek beoordelen'}).click();
  await planner.getByRole('button',{name:'Goedkeuren en inplannen',exact:true}).click();
- await expect(planner.getByText('Geen openstaande verzoeken.',{exact:true})).toBeVisible();
+ await expect(planner.getByTestId('personnel-empty')).toBeVisible();
  expect(state.assignments).toHaveLength(4);
  expect(state.assignments.some(a=>a.id==='a1')).toBe(false);
  expect(state.assignments.find(a=>a.employee==='m5').postIds).toEqual(['post1']);
