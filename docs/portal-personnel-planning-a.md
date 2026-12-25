@@ -1,0 +1,141 @@
+# Module A – personeelsplanning (goedgekeurde functionele specificatie)
+
+Status: ontwikkelvoorbereiding, niet geactiveerd. Uitgangspunt is de afgeschermde
+NVO-oefenomgeving en de bestaande tien wisselbare testidentiteiten. Geen wijziging
+aan het live CMS/accountmodel of het definitieve domein. Uitrol per volledig
+geteste module, terug te draaien. Geen fictieve contractgegevens als echte data.
+
+## A01 – Beschikbaarheid en overleg
+
+- Personeel beheert eigen standaardweek met meerdere tijdvakken per dag en
+  datumgebonden afwijkingen; afwijkingen hebben voorrang op de betreffende
+  tijdvakken. Status: beschikbaar, in overleg, onbeschikbaar of onbekend.
+- Planner ziet het register. Een coördinator ziet nooit de beschikbaarheid,
+  verlofgegevens, andere diensten of persoonlijke overleginformatie van anderen.
+- Beschikbaarheid wijzigen trekt geen bestaande dienst in. Bij onvoldoende
+  ingevulde komende vier weken is een herinnering voorzien; een geldige
+  standaardweek hoeft niet steeds opnieuw te worden bevestigd.
+- Beschikbaar: normale wettelijke en contractuele controles. In overleg of
+  onbeschikbaar: daadwerkelijk overleg vóór definitieve toewijzing. Onbekend:
+  beschikbaarheid navragen (geen actief dienstaanbod).
+- Overleg via portaal: medewerker reageert zelf (akkoord, voorwaarden, bezwaar).
+  Telefonisch/fysiek: planner mag de echte uitkomst registreren zonder tweede
+  bevestiging. Waarschuw vooraf expliciet dat hij verklaart dat overleg werkelijk
+  heeft plaatsgevonden, dat de medewerker direct bericht krijgt, en dat de
+  registratie wordt gelogd. Medewerker krijgt datum/tijden dienst, planner,
+  overlegwijze en uitkomst; kan betwisten. Origineel blijft onveranderd; planner
+  en directie ontvangen betwisting; geen automatische dienstannulering.
+- Overleg is niet hetzelfde als instemming. Bij bezwaar alleen verplicht
+  inplannen indien een bevoegde beoordeling uitwijst dat dit wettelijk en
+  contractueel is toegestaan, met motivering en belangenafweging. Vrijwillige
+  acceptatie is nodig als verplichte inzet niet is toegestaan.
+- Bedrijfskritische inzet bij gewone onbeschikbaarheid: aantoonbare mislukte
+  overlegpoging kan volstaan, met motivering/noodzaak, alternatieven en
+  belangenafweging. Voorgestelde escalatie: planner na daadwerkelijk overleg;
+  directie bij onbereikbaarheid. Nooit stilzwijgende toestemming of uitzondering
+  op toepasselijke wettelijke/contractuele grenzen.
+- Vakantie is een afzonderlijke toestand. Aanvraag met datum van ontvangst,
+  behandeling en gemotiveerde schriftelijke beslissing; bewaak toepasselijke
+  juridische termijn (in beginsel twee weken volgens art. 7:638 BW, controleer
+  eventuele geldige afwijkingen). Een vastgestelde vakantie blokkeert inzet.
+  wijziging door werkgever alleen langs aparte procedure met daadwerkelijk
+  overleg, gewichtige redenen en afhandeling wettelijk verschuldigde schade.
+  Een poging alleen is **nooit** genoeg, ook bij bedrijfskritische inzet of
+  directie. Geen contact = geen inzet tijdens de vastgestelde vakantie.
+- Geen Belgische arbeidsrechtconfiguratie; uitsluitend Nederlands arbeidsrecht.
+  Contract/cao/individuele omstandigheden en eventuele wettelijke uitzonderingen
+  moeten juridisch zijn vastgesteld voordat een automatische regel actief wordt.
+- Alle besluiten, uitkomsten, pogingen, tijdstippen, bevoegd persoon, bezwaar,
+  wijzigingen en meldingen zijn controleerbaar. Geen onnodige privé-informatie.
+
+## A02–A04 – Rechtstreekse planning en openstaande diensten
+
+- Geen actief aanbod- of acceptatiesysteem voor individuele/selectieve/bulk
+  dienstaanbiedingen. Planner wijst rechtstreeks toe.
+- Planner bepaalt per dienst of openstaande plaatsen zichtbaar zijn. Medewerkers
+  kunnen interesse per geschikte inzetfunctie aangeven/intrekken. Coördinator
+  kan interesse als verkeersregelaar en als coördinator aangeven, een
+  verkeersregelaar zonder bevoegdheid niet als coördinator. Planner ziet
+  kandidaten en beslist; interesse is geen toewijzing, geen automatische
+  first-come-first-served, collega’s zien elkaars interesse niet. Geen verplicht
+  interessevereiste voor planner. Volledig bezette plaatsen verdwijnen uit het
+  overzicht; bevestiging bij definitieve toewijzing. Toepasselijke controles
+  blijven gelden.
+- Personen kunnen meerdere inzetfuncties hebben, onafhankelijk van systeemrechten:
+  Planner, Verkeersregelaar, Coördinator (impliceert Verkeersregelaar), BRL
+  (gereserveerd, toekomstige regels) en Management/Directie. Geen losse accounts
+  per functie, geen verplichte hoofdfunctie op persoonsniveau. Geldige
+  kwalificaties blijven vereist. Geen nieuwe beheerrollen nodig in deze fase.
+- Per dienst benodigde aantallen per functie. Meerdere functies binnen één
+  dienst mogelijk: één primaire en aanvullende functies; unieke personen
+  tellen één keer in totale bezetting, nooit uren dubbel rekenen. Toon personen
+  die functies combineren; functiehistorie blijft bewaard. Alleen daadwerkelijk
+  als coördinator toegewezen personen krijgen de coördinerende dienstrechten.
+- Coördinator wijst uitsluitend reeds toegewezen personeel aan de posten van de
+  eigen dienst toe. Mag zonder voorafgaande toestemming personeelsverzoeken
+  indienen (specifieke medewerker, extra inzet of vervanging); planner beslist.
+  Geen verborgen beschikbaarheids-, rooster- of kwalificatielek via foutmeldingen
+  op een verzoek. Geen recht om zelf medewerkers toe te voegen/verwijderen.
+- Een definitief toegewezen dienst verdwijnt niet door wijzigen beschikbaarheid
+  of interesse; afmelding is een afzonderlijk proces.
+
+## A05 – Planningscontroles en urenoverzicht
+
+- Toepasselijke wettelijke en contractuele arbeids-, rust- en pauzetijden,
+  wettelijke roostermelding/oproeptermijnen, bevoegdheid en vereiste
+  kwalificaties per functie; echte overlap over verschillende diensten is een
+  blokkade. Meerdere functies in dezelfde dienst zijn geen dubbele dienst.
+  Een wettelijke uitzondering moet aantoonbaar van toepassing zijn; een
+  waarschuwing of toestemming vervangt geen wettelijke grondslag.
+- Reistijd tussen opeenvolgende projectlocaties: geschatte tijd (geen garantie);
+  bij te weinig tijd waarschuwen, gemotiveerd afwijken mogelijk. Geen extra
+  harde blokkade. Geen aannames over vervoermiddel; kies een gedocumenteerde
+  methode en toon onzekerheid als geen schatting beschikbaar is.
+- Geen registratie van arbeid bij andere werkgevers in het portaal. Automatische
+  werktijdcontroles betreffen alleen NVO-diensten; toon dit expliciet. De
+  wettelijke meldplicht werknemer en nalevingsplicht werkgever blijven bestaan.
+- Per medewerker: contracturen in de contractperiode (week, maand, jaar),
+  werkelijk gewerkte uren, nog geplande uren, som en verschil. Afgeronde
+  diensten niet nog eens als gepland tellen; ontbrekende uitcheck/werkelijke
+  uren duidelijk als onvolledig, niet als nul. Een lopende dienst niet dubbel
+  tellen. Schattingen onderscheiden van feitelijke registraties; verlofuren
+  afzonderlijk. Contractperiode en historische contractwijzigingen respecteren.
+  Toon op personeelsselectie beschikbaarheid en verwacht urensaldo ná de
+  gekozen toewijzing. Overschrijding contracturen waarschuwen, niet blokkeren
+  zonder een afzonderlijke toepasselijke wettelijke/contractuele grens.
+  Planningssaldo is geen salaris- of overurenbesluit.
+
+## A06 – Meldingen
+
+- Medewerker: nieuwe/mutatie/geannuleerde dienst, overlegverzoek, registratie
+  buiten portaal, bedrijfskritische inzet, vakantiebehandeling.
+- Planner: vakantieaanvraag, dreigende wettelijke beslistermijn, nieuw
+  personeelsverzoek, nieuwe interesse in openstaande dienst.
+- Coördinator: behandeling eigen personeelsverzoek.
+- Planner en directie: betwisting geregistreerd overleg.
+- Belangrijke persoonlijke meldingen in portaal en via push; minder urgente
+  administratieve berichten uitsluitend in het portaal. Geen vertrouwelijke
+  details in notificatie op vergrendeld scherm. Bestaande check-in-meldingen
+  15 min vóór en 5 min na start, check-out 15 min na einde blijven behouden.
+- Bestaande proefpush-infrastructuur hergebruiken, geen echte berichtkanalen
+  activeren. Gebeurtenis atomair opslaan met verandering; idempotente aflevering
+  per ontvanger en gebeurtenis; geen herhaalde meldingen door verversen.
+
+## Implementatievolgorde en acceptatie
+
+1. A01 domeinmodel, datum-/tijdvakvalidatie en overlegpoort; beleid voor
+   vakantie, termijnen, juridische beslisgrond en autorisatie afzonderlijk testen.
+2. Integreer A01 in de bestaande, server-gecontroleerde wijzigingspaden
+   (nieuwe toewijzing, coördinator, dienstwijziging en personeelsverzoek).
+   Maak rollen-views en formulieren, inclusief vakantie, overleg/bezwaar en
+   melding. Controleer bestaande planningen zonder fictieve instemming toe te voegen.
+3. Inzetfuncties, bezetting en openstaande plaatsen, interesse en
+   personeelsverzoeken. Behoud historie, check-in/-out, posten en inhuur.
+4. Geïntegreerde planningsvalidatie en contracturensaldo (ook bij toewijzing).
+   Verifieer toepasselijke regels, tijdzones/nacht- en weekgrenzen en uitzonderingen.
+5. Meldingen, veilige scheiding, integrale API-, autorisatie-, browsertests en
+   gecontroleerde proefpublicatie. Test alle tien identiteiten en
+   productie-artifact-isolatie.
+
+Tot de integratie en juridische configuratie gereed zijn, mag het nieuwe
+domeinmodel niet worden aangemerkt als een werkende/volledige A01 op de demo.
