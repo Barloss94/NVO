@@ -410,3 +410,95 @@ Geen e-mail, sms, nieuwe accounts, echte berichten of databasewijzigingen
 worden door deze ontwikkelstap geactiveerd. Geen hergebruik van echte
 personeelsdata. De browser- en integratietests gebruiken een fictieve
 database en gesimuleerde pushdienst.
+
+### A07 – Integrale acceptatie en gecontroleerde proefpublicatie
+
+Op 25 december 2026 waren alle elf push-workflows voor A06 (`f8ae8e87`)
+groen. De demo-job doorliep 22 browsertests, waaronder alle zeven A01–A06
+specs op 390 en 1440 px. Zowel een demo- als niet-demo-build werd getest.
+De nieuwe ketentest `portal/tests/personnel-planning-acceptance.test.mjs`
+doorloopt A01–A06 met dezelfde ondertekende identiteitstokens en afgeleide
+serverbevoegdheden, maar gesimuleerde Supabase REST-opslag en klok. De test
+laadt de daadwerkelijke voor uitrol verpakte Edge-handler. Hij controleert
+interesse zonder toewijzing, rolrestricties, een verzoek met twee kandidaten,
+onbeschikbaarheid, telefonisch overleg, vastgestelde vakantie, atomaire
+weigering en gedeeltelijke goedkeuring, dienstgebonden posttoewijzing,
+arbeidstijdenblokkade vóór vrijgave, eigen check-in/-out van medewerker en
+coördinator, bevestigd en gepland urensaldo, inboxprivacy, versieconflicten,
+productieblokkade en gesimuleerd herstel van de oude proefstaat.
+De featurebranch voert nu bij relevante pushes ook alle server-/modeltests uit.
+
+**Voorcontrole Supabase NVO (alleen lezen, 25 december 2026):** bestaande
+`nvo-portal-demo` actief op versie 12; tien ingeschakelde virtuele identiteiten,
+geen opgeslagen proefplanning en geen actieve pushabonnementen. De bestaande
+pushconfig is ingeschakeld. Vijf proeftabellen (planning, identiteiten,
+pushconfig, abonnementen en afleveringen) hebben RLS aan, geen directe
+lees-/schrijftoegang voor `anon`/`authenticated` en wel service-role-toegang.
+Alle tien daadwerkelijk uitgerolde Edge-bronbestanden van versie 12 zijn
+bytegelijk aan de op platte importpaden gespiegelde bron van main-commit
+`0bf4a74c4918ece2cd3ada697f398cd465d6cbba`; dit is het gecontroleerde
+rollback-bronpunt (JWT-verificatie op gateway stond uit; oudersessie en
+identiteit worden door de functie zelf geverifieerd). Geen nieuw
+databasemodel of extra Auth-account is nodig. Deze momentopname
+moet bij uitrol opnieuw worden gecontroleerd; er is niets live aangepast.
+
+#### Uitrolpakket en poorten
+
+- `node scripts/package-portal-edge.mjs <tijdelijke uitvoermap>` genereert de
+  volledige, platte Edge uploadpayload met alleen benodigde bronbestanden
+  (18 bestanden), plus een deterministische SHA-256-manifest. Het maakt
+  geen netwerkverbinding, leest geen secrets, activeert geen vlaggen en
+  doet geen uitrol. CI bewaart het pakket als normaal Actions-artifact
+  op de featurebranch, niet als Pages-deployment. Het entrypoint blijft
+  hetzelfde en de runtime omgevingsvlaggen blijven leidend.
+- GitHub Pages wordt uitsluitend via de bestaande goedgekeurde hoofdbranch-
+  publicatieworkflow gepubliceerd. Geen automatische publicatie vanaf deze
+  ontwikkelbranch. Vóór de proefpublicatie: geef uitsluitend de GitHub
+  Pages-demo zonder custom domain vrij; het definitieve domein blijft buiten
+  de proef. Gebruik de bestaande goedgekeurde fictieve publieke snapshot
+  en controleer de marker `demo-release.json` / source-SHA na publicatie.
+- Leg vooraf de exacte momenteel uitgerolde Edge-bronbestanden/entrypoint,
+  JWT-instelling en versiehash veilig vast voor herstel. Verifieer alle CI
+  op dezelfde kandidaat-SHA, herlees de actuele proefstaat en vergelijk
+  de bekende basisversie. Geen wijziging aan bestaande CMS-functies, Auth,
+  identiteitrecords, inhuurregister of productieinstellingen.
+- Maak een beveiligde, versiegebonden snapshot **van uitsluitend de
+  betreffende fictieve werkruimte(s)**, desnoods de aantoonbaar lege
+  beginsituatie; bewaar geen accountgegevens, VAPID-privésleutels of
+  sessietokens in GitHub/artefacten. Leg de actuele vlag- en pushinstellingen
+  vast zonder geheimwaarden. Gebruik een onderhoudsvenster en blokkeer
+  proefmutaties tijdens wisselen van frontend/backend. Hou push tijdelijk
+  uit totdat de normale portalacceptatie geslaagd is. Geen echte berichten.
+- Activeer de volledige keten uitsluitend op de proefserver, niet via een
+  frontendparameter: `NVO_PORTAL_TEST_IDENTITIES`,
+  `NVO_PORTAL_WORKFORCE_TEST`, `NVO_PORTAL_FUNCTIONS_TEST`,
+  `NVO_PORTAL_OPEN_SERVICES_TEST`, `NVO_PORTAL_PERSONNEL_REQUESTS_TEST`,
+  `NVO_PORTAL_HOURS_TEST`, `NVO_PORTAL_WORK_TIME_TEST`,
+  `NVO_PORTAL_NOTIFICATIONS_TEST`. Elke waarde moet expliciet `true` zijn.
+  De bestaande productie-/testuitschakelvlaggen blijven voorrang houden.
+  De geautoriseerde operator moet deze runtime-instellingen kunnen beheren;
+  het code-only artefact configureert ze niet.
+- Eerst echte aanmelding via het bestaande ouderaccount, wisselen van alle
+  tien identiteiten, rol-/gegevensisolatie, een fictieve dienst met A01–A06,
+  stale-versieafwijzing en herladen. Daarna uitsluitend op een eigen
+  testapparaat opt-in voor proefpush en de -15/+5/+15-herinneringen; de
+  relevante inboxmelding moet exact eenmaal worden aangeboden. De
+  bevestiging van aanbieding is niet hetzelfde als ontvangst op het toestel.
+
+#### Terugdraaien en productiegrens
+
+Bij een fout: sluit proefportaal en push eerst. Bewaar de inmiddels gemaakte
+fictieve wijzigingen afzonderlijk in een afgeschermde herstelkopie. Herstel
+alleen de scope van de proefwerkruimte naar het pre-uitrolbeeld, met een
+nieuwe monotone versie (of verwijder uitsluitend een door deze proef nieuw
+aangemaakte werkruimte na controle van eigenaarschap en snapshot). Controleer
+op gelijktijdige mutaties; geen ongerichte reset of downgrade met nieuwe
+JSON-modules. Herstel de vooraf opgeslagen Edge-versie, de passende frontend
+release en oorspronkelijke runtimeconfiguratie. Heropen uitsluitend na
+controle van de oude demo en de bestaande oudersessie; geen nieuwe accounts.
+Alleen vlaggen uitzetten met opgeslagen nieuwere staat is nadrukkelijk geen
+rollback: fail-closed sluit die werkruimte juist af. Voor productie blijven
+proefportaal, testidentiteiten en push gesloten, en de niet-demo-build bevat
+geen proefportaal. Juridische eindvalidatie van cao/contract/wet en echte
+apparaatacceptatie zijn nog openstaande productievoorwaarden. Geen
+gecontroleerde proefpublicatie uitgevoerd tijdens A07.
