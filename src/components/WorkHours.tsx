@@ -1,10 +1,11 @@
 import {useState,useEffect} from 'react';
 import {employees,initialPlanning,attendanceFor} from '../lib/portal/planning.mjs';
+import {workTimeAssessment} from '../lib/portal/work-time-rules.mjs';
 import {hoursSummary,hoursCandidatePreview,hoursPlanningSignals} from '../lib/portal/work-hours.mjs';
 import type {WorkforceState} from './WorkforceAvailability';
 type Contract={id:string;employee:string;from:string;through:string|null;unit:'week'|'month'|'year';kind:'fixed'|'on-call';minutes:number};
 type Break={from:string;to:string};
-export type HoursState={contracts:Contract[];plannedBreaks:Record<string,{shift:string;employee:string;scope:string;breaks:Break[]}>;actual:Record<string,{shift:string;employee:string;start:string;end:string;breaks:Break[];reason:string}>;leave:Record<string,{employee:string;date:string;minutes:number}>;audit:any[];asOf:string};
+export type HoursState={complianceVersion?:number;contracts:Contract[];plannedBreaks:Record<string,{shift:string;employee:string;scope:string;breaks:Break[]}>;actual:Record<string,{shift:string;employee:string;start:string;end:string;breaks:Break[];reason:string}>;leave:Record<string,{employee:string;date:string;minutes:number;statutoryCredit?:boolean}>;audit:any[];asOf:string};
 type State=ReturnType<typeof initialPlanning>&{hours?:HoursState;workforce?:WorkforceState};
 type Shift=State['shifts'][number];
 type Save=(kind:string,value:Record<string,unknown>)=>Promise<boolean>;
@@ -52,7 +53,7 @@ function ServiceHours({state,employee,shift,busy,save}:{state:State;employee:str
  <p>Check-in: {localTime(a?.checkIn)||'Niet geregistreerd'} · Check-out: {localTime(a?.checkOut)||'Niet geregistreerd'}</p>
  {a?.recordedEnd&&<p>Door coördinator geregistreerde eindtijd: {localTime(a.recordedEnd)}</p>}
  {record&&<p>Bevestigd: {localTime(record.start)} – {localTime(record.end)} · {record.reason}</p>}
- {!!signals.length&&<div className="grid gap-1"><strong>Indicatieve planningssignalen</strong>{signals.map(m=><p key={m}>{m}</p>)}</div>}
+ {state.hours?.complianceVersion?<WorkTimeFindings state={state} employee={employee} shift={shift}/>:!!signals.length&&<div className="grid gap-1"><strong>Indicatieve planningssignalen</strong>{signals.map(m=><p key={m}>{m}</p>)}</div>}
  <div className="flex flex-wrap gap-2"><button type="button" className={mode==='actual'?primary:button} onClick={()=>setMode('actual')}>Werkelijke uren bevestigen</button><button type="button" className={mode==='plan'?primary:button} onClick={()=>setMode('plan')}>Pauzeplan vastleggen</button></div>
  <form key={k+mode} className="grid gap-2" aria-label={mode==='actual'?'Werkelijke uren registreren':'Geplande pauzes registreren'} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save(mode==='actual'?'hours-actual':'hours-plan-breaks',{id:shift.id,employee,start:f.get('start'),end:f.get('end'),breaks,reason:f.get('reason')});}}>
  {mode==='actual'?<><p>Bevestig uitsluitend daadwerkelijk gewerkte tijden; vertrek- en aankomstregistratie is een hulpmiddel en blijft ongewijzigd.</p><label>Werkelijk begin<input className={field} type="datetime-local" name="start" required defaultValue={localTime(record?.start??a?.checkIn)}/></label><label>Werkelijk einde<input className={field} type="datetime-local" name="end" required defaultValue={localTime(record?.end??a?.checkOut)}/></label></>:<p>Plan de pauzes voor deze medewerker. Zonder pauzeplan zijn geplande uren bruto schattingen.</p>}
@@ -83,7 +84,7 @@ export function HoursOverview({state,admin,busy,save}:{state:State;admin:boolean
  <ContractEditor key={employee} state={state} employee={employee} date={date||localDate(now)} admin={admin} busy={busy} save={save}/>
  <label>Dienst voor urenregistratie<select className={field} aria-label="Dienst voor urenregistratie" value={shift?.id??''} onChange={e=>setShift(e.target.value)}>{!shifts.length&&<option value="">Geen toegewezen diensten</option>}{shifts.map(s=><option key={s.id} value={s.id}>{s.date} · {s.start}–{s.end} · {state.projects.find(p=>p.id===s.project)?.name}</option>)}</select></label>
  {shift&&<ServiceHours key={employee+shift.id} state={state} shift={shift} employee={employee} busy={busy} save={save}/>}
- <details className="border rounded-lg p-3"><summary className="cursor-pointer font-semibold">Verlofuren afzonderlijk registreren</summary><form className="grid gap-2 mt-3" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('hours-leave',{id:crypto.randomUUID(),employee,date:f.get('date'),minutes:minutes(f.get('hours')),reason:f.get('reason')});}}><p>Alleen voor vastgestelde vakantiedagen, volgens de werkelijk vastgelegde verlofuren.</p><label>Datum<input className={field} type="date" name="date" required defaultValue={date}/></label><label>Bevestigde verlofuren<input className={field} type="number" name="hours" min="0" max="24" step="0.01" required/></label><label>Motivering<textarea className={field} name="reason" required maxLength={500}/></label><button className={primary} disabled={busy}>Verlofuren opslaan</button></form></details>
+ <details className="border rounded-lg p-3"><summary className="cursor-pointer font-semibold">Verlofuren afzonderlijk registreren</summary><form className="grid gap-2 mt-3" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('hours-leave',{id:crypto.randomUUID(),employee,date:f.get('date'),minutes:minutes(f.get('hours')),reason:f.get('reason'),statutoryCredit:f.has('statutoryCredit')});}}><p>Alleen voor vastgestelde vakantiedagen, volgens de werkelijk vastgelegde verlofuren.</p><label>Datum<input className={field} type="date" name="date" required defaultValue={date}/></label><label>Bevestigde verlofuren<input className={field} type="number" name="hours" min="0" max="24" step="0.01" required/></label>{state.hours?.complianceVersion&&<label className="flex gap-2 items-start"><input type="checkbox" name="statutoryCredit"/> Deze uren zijn de bedongen arbeid die door vakantie niet is verricht (ATW art. 5:2). Alleen dan meetellen voor de wettelijke urengrenzen.</label>}<label>Motivering<textarea className={field} name="reason" required maxLength={500}/></label><button className={primary} disabled={busy}>Verlofuren opslaan</button></form></details>
  </section>;
 }
 export function HoursCandidatePreview({state,employee,shift}:{state:State;employee:string;shift:Shift}){
@@ -91,5 +92,25 @@ export function HoursCandidatePreview({state,employee,shift}:{state:State;employ
  return <section className="border rounded-lg p-3 grid gap-2" aria-label="Verwacht urensaldo"><h4 className="font-bold">Verwacht urensaldo bij inzet</h4>
  <p>{person(employee)} · contractperiode vanaf {after.period.from}</p>
  <p>Contract {format(after.contractMinutes)} · extra geplande inzet {format(preview.added)}</p><p>Verschil vóór inzet: {signed(preview.before.delta)} · na inzet: <strong>{signed(after.delta)}</strong></p>
- {!!signals.length&&<div>{signals.map(v=><p key={v}>{v}</p>)}</div>}<p className="text-sm">Indicatie op basis van NVO-registraties. Geen juridische vrijgave; contractoverschrijding op zichzelf blokkeert niet.</p></section>;
+ {state.hours?.complianceVersion?<WorkTimeFindings state={state} employee={employee} shift={shift}/>:!!signals.length&&<div>{signals.map(v=><p key={v}>{v}</p>)}</div>}<p className="text-sm">Indicatie op basis van NVO-registraties. Geen juridische vrijgave; contractoverschrijding op zichzelf blokkeert niet.</p></section>;
+}
+
+export function WorkTimeFindings({state,employee,shift,assessment}:{state:State;employee:string;shift:Shift;assessment?:ReturnType<typeof workTimeAssessment>}){
+ const result=assessment??workTimeAssessment(state,employee,shift);
+ const findings=result.findings as {code:string;level:'block'|'review'|'incomplete';message:string;detail:string}[];
+ const blocks=findings.filter(f=>f.level==='block'),reviews=findings.filter(f=>f.level==='review'),missing=findings.filter(f=>f.level==='incomplete');
+ return <section aria-label="Arbeidstijdencontrole" className="grid gap-2 border rounded-lg p-3">
+ <h4 className="font-bold">Arbeidstijdencontrole · Nederlandse standaard</h4>
+ <p className="text-sm">Proefberekening · algemene volwassenennorm · geen juridische vrijgave.</p>
+ {blocks.length>0&&<div className="rounded-lg border border-red-500 p-2"><strong>{blocks.length} {blocks.length===1?'blokkadesignaal':'blokkadesignalen'} voor vrijgave</strong>{blocks.map(f=><div key={f.code} className="mt-2"><p className="font-semibold">{f.message}</p><p className="text-sm">{f.detail}</p></div>)}<p className="text-sm">Een nieuwe of gewijzigde vrijgegeven inzet kan hierdoor in de proef worden geblokkeerd.</p></div>}
+ {reviews.length>0&&<div className="rounded-lg border border-amber-500 p-2"><strong>{reviews.length} te beoordelen</strong>{reviews.map(f=><div key={f.code} className="mt-2"><p className="font-semibold">{f.message}</p><p className="text-sm">{f.detail}</p></div>)}</div>}
+ {!blocks.length&&!reviews.length&&<p>Geen overschrijding gevonden in de beschikbare gegevens. Dat betekent niet dat inzet wettelijk is toegestaan.</p>}
+ <details className="border rounded-lg p-2"><summary className="cursor-pointer font-semibold">Onzekerheden en reikwijdte ({missing.length})</summary>{missing.map(f=><div key={f.code} className="mt-2"><p className="font-semibold">{f.message}</p><p className="text-sm">{f.detail}</p></div>)}</details>
+ <p className="text-sm"><a className="underline" href="https://www.rijksoverheid.nl/onderwerpen/werktijden" target="_blank" rel="noreferrer">Nederlandse overheidsinformatie over werktijden</a></p>
+ </section>;
+}
+export function ShiftWorkTime({state,shift}:{state:State;shift:Shift}){
+ const persons=employees.filter(e=>assigned(state,shift,e.id));
+ if(!persons.length)return null;
+ return <section className="nvo-card grid gap-2" aria-label="Arbeidstijden dienst"><h3 className="text-xl">Arbeidstijden dienst</h3><p className="text-sm">Beoordeel iedere toegewezen medewerker vóór vrijgave. Alleen interne planningsinformatie.</p>{persons.map(e=>{const assessment=workTimeAssessment(state,e.id,shift),blocks=assessment.findings.filter(f=>f.level==='block').length,reviews=assessment.findings.filter(f=>f.level==='review').length;return <details key={e.id} className="border rounded-lg p-3"><summary className="cursor-pointer font-semibold"><span>{e.name}</span> <span className="text-sm font-normal">· {blocks?blocks+' blokkadesignaal'+(blocks===1?'':'en'):reviews?reviews+' te beoordelen':'Geen signaal; gegevens beperkt'}</span></summary><WorkTimeFindings state={state} employee={e.id} shift={shift} assessment={assessment}/></details>;})}</section>;
 }

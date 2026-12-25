@@ -78,7 +78,7 @@ export function applyHoursCommand(previous,command,now=new Date()){
   const before={...c};c.through=v.through;audit(h,{at,actor:command.reviewerId,action:'contract-end',before,after:{...c},reason:v.reason});
  }else if(command.kind==='hours-leave'){
   check(planner(command)&&member(v.employee)&&validDate(v.date)&&leaveActive(s,v.employee,v.date)&&Number.isSafeInteger(v.minutes)&&v.minutes>=0&&v.minutes<=1440&&note(v.reason),'Vul bevestigde verlofuren in voor een vastgestelde vakantiedag.');
-  const k=key(v.date,v.employee),before=h.leave[k]??null,record={employee:v.employee,date:v.date,minutes:v.minutes,at,actor:command.reviewerId,reason:v.reason};h.leave[k]=record;
+  const k=key(v.date,v.employee),before=h.leave[k]??null,record={employee:v.employee,date:v.date,minutes:v.minutes,...(h.complianceVersion?{statutoryCredit:v.statutoryCredit===true}:{}),at,actor:command.reviewerId,reason:v.reason};h.leave[k]=record;
   audit(h,{at,actor:command.reviewerId,action:'leave',before,after:record,reason:v.reason});
  }else{
   const shift=lookup(s.shifts,v.id);

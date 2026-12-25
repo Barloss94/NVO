@@ -295,3 +295,63 @@ Geen signaalvrij resultaat is een toestemming om iemand in te plannen.
 Referentie: https://www.rijksoverheid.nl/onderwerpen/werktijden .
 Voor definitieve ingebruikname: geldende Nederlandse wetgeving, cao en
 contractafspraken verifiëren en echte gegevens en bevoegdheden valideren.
+
+### A05b – Nederlandse arbeidstijdencontrole (ontwikkelproef)
+
+Aanvullende vlag: `NVO_PORTAL_WORK_TIME_TEST=true` boven op A05a en de
+geverifieerde testidentiteiten. Zodra de proefstaat een complianceversie
+bevat, leidt uitschakeling van deze vlag tot gesloten toegang tot die
+proefplanning (geen stille omzeiling). Er is geen wijziging aan productie,
+de database, echte personeelsregistratie of publicatie.
+
+De planner ziet bij een kandidaat, bij een personeelsverzoek, per
+urenregistratie en vóór dienstvrijgave dezelfde controle voor de algemene
+Nederlandse volwassenennorm. De bron is de door de Rijksoverheid en het
+Arboportaal beschreven standaard (peildatum 25 december 2026).
+De coördinator en medewerker ontvangen geen intern toetsresultaat of
+contractgegevens. Voor de werkweek wordt de Amsterdamse kalenderweek
+gebruikt; werkelijke verstreken tijd houdt rekening met zomertijd.
+De berekening kijkt naar alle betrokken kalenderweekvensters van 1, 4
+en 16 weken die de dienst raken, inclusief eerder bevestigde en toekomstige
+geplande uren. In het nachtdienstonderzoek worden ook 2 en 52 weken betrokken.
+De standaardgrenzen, pauzes, dagelijkse 24-uursvensters, weekrust
+(7- en 14-daagse varianten), nachtdienstduur, nachtfrequentie, reeksen,
+rust na nachtarbeid, zondagsarbeid en oproep-/roostertermijn verschijnen met context.
+Een ontbrekende registratie of een onzeker pauzeplan levert geen
+positief nalevingsoordeel op. Voor het wettelijk urentotaal worden alleen
+expliciet als bedongen arbeid bevestigde vakantie-uren (ATW art. 5:2)
+toegevoegd, uitsluitend als er op die dag geen werkregistratie overlapt.
+A05a's contractsaldo blijft onveranderd; verlof is geen daadwerkelijk werk.
+
+**Beperkte serverblokkade in de proef:** nieuwe of materieel gewijzigde
+vrijgegeven inzet (inclusief toewijzing via personeelsverzoek of
+open dienst en wijzigingen van pauzeplannen na vrijgave) wordt bij een
+geconstateerde harde standaardoverschrijding geweigerd. Bijvoorbeeld een
+toekomstige dienst van meer dan 12 uur zonder voldoende vastgelegd
+pauzeplan. Conceptplanning en registratie van daadwerkelijk gemaakte
+uren blijven mogelijk. De atomaire planningmutatie wordt volledig
+geweigerd; niemand kan de beperking via een andere commandoroute
+omzeilen. Geen automatische cao- of bedrijfsnood-uitzondering.
+Rest- en nachtregels met mogelijke wettelijke uitzonderingen blijven
+beoordelingssignalen; de 4-weken/55-urengrens kan onder bepaalde collectieve
+afspraken afwijkend zijn. De controle kent geen bevoegdheid toe om
+oproepkrachten bij een korte termijn te verplichten; een schriftelijke
+oproep, vrijwilligheid en de geldende cao/contractafspraak moeten
+afzonderlijk worden vastgesteld. Geen verzonnen cao is ingeladen.
+
+**Niet volledig juridisch toetsbaar:** andere werkgevers, dienstreizen,
+consignatie, andere gelijkgestelde uren, bijzondere werknemers/beroepen,
+werkelijke mededeling met bewijs, goedgekeurde cao-uitzonderingen en
+individueel toepasselijke wetsregels zijn niet bekend. De signalering
+van rustvensters en nachtreeksen is conservatief en nog geen onafhankelijk
+gevalideerde wettelijke rekenimplementatie. Voor productie eerst deze
+gegevens/regels en een juridisch getoetst besluitproces vaststellen.
+Geen signaalvrij resultaat is een toestemming voor inzet.
+
+Bronnen:
+- https://www.rijksoverheid.nl/themas/werk/werktijden/vraag-en-antwoord/werktijden/wettelijke-regels-werktijden-en-rusttijden
+- https://www.rijksoverheid.nl/themas/werk/werktijden/vraag-en-antwoord/werktijden/wettelijke-regels-pauzes-tijdens-werk
+- https://www.arboportaal.nl/onderwerpen/arbowet--en--regelgeving/werk--en-rusttijden-arbeidstijdenwet/nachtdienst/wat-zegt-de-wet-over-nachtdiensten
+- https://www.rijksoverheid.nl/documenten/vraag-en-antwoord/arbeidsovereenkomst-en-cao/welke-contracten-zijn-er-voor-oproepkrachten
+- Arbeidstijdenwet, BWBR0007671, art. 4:2, 5:2, 5:3, 5:5, 5:6, 5:7 en 5:8.
+- https://www.rijksoverheid.nl/themas/werk/vakantiedagen-en-vakantiegeld/vraag-en-antwoord/werktijden/ben-ik-verplicht-om-op-zondag-te-werken

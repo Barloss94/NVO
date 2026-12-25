@@ -9,6 +9,7 @@ import {initialDeployment,normalizeDeployment,deploymentCommands,applyDeployment
 import {initialOpenServices,normalizeOpenServices,openServiceCommands,applyOpenServiceCommand} from '../../src/lib/portal/open-services.mjs';
 import {personnelCommands,initialPersonnelRequests,normalizePersonnelRequests,applyPersonnelCommand} from '../../src/lib/portal/personnel-requests.mjs';
 import {hoursCommands,initialHours,applyHoursCommand,enforceHoursIntegrity} from '../../src/lib/portal/work-hours.mjs';
+import {enforceWorkTimeTransition} from '../../src/lib/portal/work-time-rules.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session,x-nvo-demo-identity','Vary':'Origin'};
@@ -120,6 +121,9 @@ export function makeHandler(env,fetcher=fetch,push){
     const hoursEnabled=personnelEnabled&&env.NVO_PORTAL_HOURS_TEST==='true';
     if(state.hours&&!hoursEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(hoursEnabled)state.hours??=initialHours();
+    const workTimeEnabled=hoursEnabled&&env.NVO_PORTAL_WORK_TIME_TEST==='true';
+    if(state.hours?.complianceVersion&&!workTimeEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
+    if(workTimeEnabled)state.hours.complianceVersion=1;
     const visible=s=>scoped?demoPlanningView(s,identity,now):s;
     if(operation==='planning')return json(200,{version,state:visible(state)});
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
@@ -156,6 +160,7 @@ export function makeHandler(env,fetcher=fetch,push){
      if(openServicesEnabled)normalizeOpenServices(next,now);
      if(personnelEnabled)normalizePersonnelRequests(next,now);
      if(hoursEnabled)enforceHoursIntegrity(state,next);
+     if(workTimeEnabled)enforceWorkTimeTransition(state,next,command,now);
      if(openServicesEnabled&&new TextEncoder().encode(JSON.stringify(next)).length>475000)throw Error('De oefenplanning is vol.');
     }catch(e){return json(400,{error:e.message});}
     const data={version:version+1,state:next,updated_at:now.toISOString()};

@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {HoursOverview,HoursCandidatePreview,type HoursState} from './WorkHours';
+import {HoursOverview,HoursCandidatePreview,ShiftWorkTime,type HoursState} from './WorkHours';
 import PersonnelRequests,{type PersonnelRequestState} from './PersonnelRequests';
 import {EmployeeOpenServices,PlannerOpenServices,type OpenServiceState} from './OpenServices';
 import {FunctionsRegister,ShiftFunctions,OwnDeployment,FunctionFields,type DeploymentState} from './DeploymentFunctions';
@@ -283,6 +283,7 @@ export default function PortalPlanning({call,identity}:{call:Call;identity?:impo
  {(activePosts.length>0||coordinatorException)&&<label>Coördinator (optioneel)<select className={field} value={shiftCoordinator} onChange={e=>setShiftCoordinator(e.target.value)}><option value="">Geen coördinator</option>{employees.filter(e=>state.deployment?e.id===editS?.coordinator||state.deployment.profiles[e.id]?.functions.includes('coordinator'):!identity||['m7','m8'].includes(e.id)).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>}<label>Dagbriefing<textarea name="briefing" maxLength={1500} className={field} defaultValue={editS?.briefing}/></label>{!validMeeting(shiftMeeting)&&<p className="text-sm">Kies eerst de meldlocatie en vul de meldinstructies in.</p>}<button className={primary} disabled={busy||!validMeeting(shiftMeeting)}>Dienst opslaan</button><button type="button" className={button} onClick={()=>setEditingShift('')}>Annuleren</button></form>}</>}</section>}
  {identity&&role==='planner'&&plannerStep==='shift'&&shift&&!editingShift&&<ShiftPostPanel key={'shift-posts-'+shift.id} state={state} shift={shift} busy={busy} save={save} onEditShift={()=>startShift(shift)}/>}
  {identity&&role==='planner'&&plannerStep==='staff'&&shift&&posts.length>0&&<button className={button} onClick={()=>{setPlannerStep('shift');setEditingShift('');chooseAssignment();}}>Dienstspecifieke posten aanpassen</button>}
+ {role==='planner'&&['shift','staff'].includes(plannerStep)&&shift&&state.hours?.complianceVersion&&<ShiftWorkTime state={state} shift={shift}/>}
  {role==='planner'&&plannerStep==='staff'&&shift?.status==='draft'&&<button className={primary} disabled={busy||!validMeeting(shift.meeting)} onClick={()=>void save('publish',{id:shift.id})}>Dienst vrijgeven</button>}
  {state.personnelRequests&&shift&&(role==='coordinator'||plannerStep==='staff')&&<PersonnelRequests key={'personnel-'+shift.id+'-'+role} state={state} shift={shift} planner={role==='planner'} busy={busy} save={save} onOpenShift={role==='planner'?openStaff:undefined} onAvailability={role==='planner'?openRequestAvailability:undefined}/>}
  {identity&&shift&&(role==='coordinator'||plannerStep!=='project')&&(!state.personnelRequests||state.staffingProposals.some(r=>r.shift===shift.id))&&<StaffingDelegation key={'staffing-'+shift.id+'-'+role} state={state} shift={shift} role={role} busy={busy} save={save} posts={shiftPosts}/>}
