@@ -1,4 +1,5 @@
 import {employeeView,validMeeting,shiftPosts} from '../../src/lib/portal/planning.mjs';
+import {personnelRequestsView} from '../../src/lib/portal/personnel-requests.mjs';
 import {openServicesView} from '../../src/lib/portal/open-services.mjs';
 import {deploymentView} from '../../src/lib/portal/deployment-functions.mjs';
 import {hasServiceCoordination} from './demo-planning-authority.mjs';
@@ -6,7 +7,7 @@ import {workforceView} from '../../src/lib/portal/workforce-workflow.mjs';
 // Only accept identities verified by the server.
 export function demoPlanningView(state,identity,now=new Date()){
  if(!identity)throw Error('Geen bevoegdheid.');
- if(identity.role==='planner'&&identity.id==='planner'||identity.role==='admin'&&identity.id==='admin')return {...structuredClone(state),...(state.workforce?{workforce:workforceView(state,identity)}:{}),...(state.deployment?{deployment:deploymentView(state,identity,state)}:{}),...(state.openServices?{openServices:openServicesView(state,identity,now)}:{})};
+ if(identity.role==='planner'&&identity.id==='planner'||identity.role==='admin'&&identity.id==='admin')return {...structuredClone(state),...(state.workforce?{workforce:workforceView(state,identity)}:{}),...(state.deployment?{deployment:deploymentView(state,identity,state)}:{}),...(state.openServices?{openServices:openServicesView(state,identity,now)}:{}),...(state.personnelRequests?{personnelRequests:personnelRequestsView(state,identity,state)}:{})};
  const coordinatorIdentity=identity.role==='coordinator'&&/^coordinator-[12]$/.test(identity.id);
  const coordinator=state.deployment?hasServiceCoordination(state,identity):coordinatorIdentity;
  const employee=identity.role==='employee'&&/^employee-[1-6]$/.test(identity.id);
@@ -33,5 +34,5 @@ export function demoPlanningView(state,identity,now=new Date()){
  staffingProposals:coordinator?(state.staffingProposals??[]).filter(r=>r.requester===person&&ownShift(r.shift)):[],
  incidents:(state.incidents??[]).filter(a=>ids.has(a.shift)&&a.reporter===person)
  });
- return {...visible,...(state.deployment?{deployment:deploymentView(state,identity,visible)}:{}),...(state.openServices?{openServices:openServicesView(state,identity,now)}:{})};
+ return {...visible,...(state.deployment?{deployment:deploymentView(state,identity,visible)}:{}),...(state.openServices?{openServices:openServicesView(state,identity,now)}:{}),...(state.personnelRequests?{personnelRequests:personnelRequestsView(state,identity,visible)}:{})};
 }

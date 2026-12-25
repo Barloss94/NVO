@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialPlanning,applyPlanning} from '../../src/lib/portal/planning.mjs';
+import {initialDeployment,normalizeDeployment,applyDeploymentCommand,enforceDeploymentTransition} from '../../src/lib/portal/deployment-functions.mjs';
+import {initialWorkforce,applyWorkforceCommand,enforceWorkforceTransition} from '../../src/lib/portal/workforce-workflow.mjs';
+import {initialOpenServices} from '../../src/lib/portal/open-services.mjs';
+import {initialPersonnelRequests,applyPersonnelCommand,normalizePersonnelRequests} from '../../src/lib/portal/personnel-requests.mjs';
+import {demoPlanningView} from '../edge/demo-planning-view.mjs';
+import {makeHandler} from '../edge/handler.mjs';
+import {listDemoIdentities} from '../edge/demo-identities.mjs';
+const now=new Date('2027-01-01T10:00:00Z'),planner={actor:'planner',reviewerId:'planner'},admin={actor:'planner',reviewerId:'admin'};
+const coord={actor:'coordinator',coordinator:'m7'},other={actor:'coordinator',coordinator:'m8'};
+const seed=()=>{const s=initialPlanning();s.shifts[0].coordinator='m7';s.workforce=initialWorkforce();s.deployment=initialDeployment();s.openServices=initialOpenServices();s.personnelRequests=initialPersonnelRequests();return normalizeDeployment(s);};
+const change=(s,actor,kind,value,at=now)=>applyPersonnelCommand(s,{...actor,kind,value},at);
+const request=(s,kind,value={},actor=coord)=>change(s,actor,'personnel-request',{id:'r1',shift:'s1',kind,function:'traffic',count:1,note:'Fictieve inzetvraag',...value});
+const approve=(s,employees,note='')=>change(s,planner,'personnel-review',{id:'r1',decision:'approve',employees,note});
+const ready=(s,employee,shift='s1')=>{
+ const day=s.shifts.find(s=>s.id===shift).date;
+ s=applyWorkforceCommand(s,{actor:'employee',employee,kind:'workforce-profile',value:{id:employee,profile:{weekly:[],exceptions:[{date:day,start:'00:00',end:'24:00',status:'available'}]}}},now);
+ return applyWorkforceCommand(s,{...planner,kind:'workforce-legal-review',value:{id:'legal-'+employee,employee,shift,classification:'required',demoOnly:true,reason:'Fictieve beoordeling'}},now);
+};
+const identity=id=>listDemoIdentities({NVO_PORTAL_TEST_IDENTITIES:'true'}).find(i=>i.id===id);
+test('extra and specific requests need no delegation, cannot reveal qualifications or availability, and do not assign',()=>{
+ let s=seed();s=applyDeploymentCommand(s,{...admin,kind:'function-profile',value:{id:'m5',functions:[],validThrough:{}}},now);
+ assert.throws(()=>request(s,'specific',{preferred:'m5'},other),/eigen lopende/);
+ assert.throws(()=>request(s,'specific',{preferred:'m5'},planner),/eigen lopende/);
+ s=request(s,'specific',{preferred:'m5'});assert.equal(s.assignments.length,4);assert.equal(s.personnelRequests.requests[0].status,'pending');
+ assert.equal(demoPlanningView(s,identity('coordinator-1'),now).personnelRequests.requests.length,1);
+ assert.equal(demoPlanningView(s,identity('coordinator-2'),now).personnelRequests.requests.length,0);
+ assert.equal(demoPlanningView(s,identity('coordinator-1'),now).deployment.profiles.m5,undefined);
+ assert.throws(()=>request(s,'specific',{id:'r2',preferred:'m5'}),/vergelijkbaar/);
+ assert.throws(()=>approve(s,['m5']),/juridische/);
+ assert.equal(s.personnelRequests.requests[0].status,'pending');
+ assert.equal(s.assignments.length,4);
+});
+test('planner can partially approve extra staff and choose a different person; internal reason not exposed',()=>{
+ let s=request(seed(),'extra',{count:3});s=ready(ready(s,'m5'),'m6');
+ assert.throws(()=>approve(s,['m5','m6']),/gedeeltelijke/);
+ const n=approve(s,['m5','m6'],'Interne motivering');assert.equal(n.assignments.length,6);
+ assert.equal(n.personnelRequests.requests[0].status,'partial');assert.equal(n.personnelRequests.requests[0].result.length,2);
+ const own=demoPlanningView(n,identity('coordinator-1'),now).personnelRequests.requests[0];
+ assert.equal(own.approvedCount,2);assert.equal(own.internalNote,undefined);assert.equal(own.result,undefined);
+ assert.equal(n.personnelRequests.requests[0].internalNote,'Interne motivering');
+ let x=request(seed(),'specific',{preferred:'m5'});x=ready(x,'m6');x=approve(x,['m6']);
+ assert.equal(x.assignments.at(-1).employee,'m6');assert.equal(x.personnelRequests.requests[0].status,'approved');
+});
+test('replacement preserves old assignment until successful atomic approval, retains posts and function history',()=>{
+ let s=request(seed(),'replacement',{target:'a1',preferred:'m5'});
+ assert.throws(()=>approve(s,['m5']),/juridische/);
+ assert.equal(s.assignments.find(a=>a.id==='a1').employee,'m1');assert.equal(s.personnelRequests.requests[0].status,'pending');
+ s=ready(s,'m5');const n=approve(s,['m5']);
+ assert.equal(n.assignments.length,4);assert.equal(n.assignments.find(a=>a.id==='a1'),undefined);
+ const replacement=n.assignments.find(a=>a.employee==='m5');assert.equal(replacement.mode,'fixed');assert.deepEqual(replacement.postIds,['post1']);
+ assert.equal(n.personnelRequests.requests[0].target.employee,'m1');assert.equal(n.personnelRequests.requests[0].status,'approved');
+ assert.ok(n.deployment.history.some(h=>h.action==='removed'&&h.employee==='m1'));
+ assert.ok(n.workforce.notices.some(n=>n.recipient==='m1'&&n.title==='Diensttoewijzing gewijzigd'));
+});
+test('multi-person approval is all-or-nothing when a later candidate fails; role check still runs',()=>{
+ let s=request(seed(),'extra',{count:2});s=ready(s,'m5');
+ const before=JSON.stringify(s);assert.throws(()=>approve(s,['m5','m6']),/juridische/);assert.equal(JSON.stringify(s),before);
+ s=ready(s,'m6');s=applyDeploymentCommand(s,{...admin,kind:'function-profile',value:{id:'m6',functions:[],validThrough:{}}},now);
+ assert.throws(()=>approve(s,['m5','m6']),/functiebevoegdheid/);assert.equal(s.assignments.length,4);
+});
+test('withdraw, reject, material shift change, and attendance prevent unauthorized destructive replacement',()=>{
+ let s=request(seed(),'replacement',{target:'a1'});
+ assert.throws(()=>change(s,other,'personnel-withdraw',{id:'r1'}),/eigen openstaande/);
+ assert.throws(()=>change(s,coord,'personnel-review',{id:'r1',decision:'reject'}),/planner/);
+ assert.throws(()=>change(s,coord,'personnel-review',{id:'unknown',decision:'reject'}),/planner/);
+ assert.throws(()=>change(s,other,'personnel-withdraw',{id:'unknown'}),/eigen openstaande/);
+ s=change(s,coord,'personnel-withdraw',{id:'r1'});assert.equal(s.personnelRequests.requests[0].status,'withdrawn');
+ s=request(seed(),'replacement',{target:'a1'});s.attendance.push({shift:'s1',person:'m1',checkIn:'2027-01-15T11:00:00Z'});
+ s=ready(s,'m5');assert.throws(()=>approve(s,['m5']),/tijdregistratie/);assert.equal(s.assignments.length,4);
+ s=change(s,planner,'personnel-review',{id:'r1',decision:'reject',note:'Interne toelichting'});assert.equal(s.personnelRequests.requests[0].status,'rejected');assert.equal(demoPlanningView(s,identity('coordinator-1'),now).personnelRequests.requests[0].internalNote,undefined);
+ s=request(seed(),'extra');s.shifts[0].start='13:00';normalizePersonnelRequests(s,now);assert.equal(s.personnelRequests.requests[0].status,'closed');
+ s=request(seed(),'extra');normalizePersonnelRequests(s,new Date('2027-01-15T22:00:00Z'));assert.equal(s.personnelRequests.requests[0].status,'closed');
+});
+test('verified endpoint: correct coordinator only, A01/A02 gate, atomic review, legacy proposal disabled and flag fail-closed',async()=>{
+ const env={NVO_PORTAL_TEST_IDENTITIES:'true',NVO_PORTAL_WORKFORCE_TEST:'true',NVO_PORTAL_FUNCTIONS_TEST:'true',NVO_PORTAL_OPEN_SERVICES_TEST:'true',NVO_PORTAL_PERSONNEL_REQUESTS_TEST:'true',SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'unrealistic-test-only-service-key-abcdef012345'};
+ const registry=listDemoIdentities(env).map(i=>({id:i.id,role:i.role,employee_id:i.employeeId,enabled:true}));
+ const state=seed();state.shifts[0].date=new Date(Date.now()+35*86400000).toISOString().slice(0,10);let row={state,version:0};
+ const fetcher=async(url,opts)=>{
+  const u=new URL(url),table=u.pathname.split('/rest/v1/')[1];
+  if(table==='nvo_cms_test_sessions')return Response.json([{user_id:'parent',last_seen:new Date(Date.now()-1000).toISOString()}]);
+  if(table==='nvo_cms_members')return Response.json([]);
+  if(table==='nvo_portal_demo_identities')return Response.json(registry.filter(r=>r.enabled&&(!u.searchParams.get('id')||u.searchParams.get('id')==='eq.'+r.id)));
+  if(table==='rpc/nvo_cms_rate')return Response.json(true);
+  if(table==='nvo_portal_demo_planning'){
+   if(opts.method==='PATCH'){if(u.searchParams.get('version')!=='eq.'+row.version)return Response.json([]);row=JSON.parse(opts.body);return Response.json([row]);}
+   return Response.json([row]);
+  }throw Error('Unexpected '+table);
+ };
+ const handler=makeHandler(env,fetcher);
+ const requestCall=(op,body,token,h=handler)=>h(new Request('https://api.invalid/'+op,{method:'POST',headers:{origin:'https://barloss94.github.io','x-nvo-test-session':'a'.repeat(64),...(token?{'x-nvo-demo-identity':token}:{})},...(body?{body:JSON.stringify(body)}:{})}));
+ const switchTo=async id=>{const r=await requestCall('demo-identity-switch',{id});assert.equal(r.status,200);return (await r.json()).token;};
+ const p=await switchTo('planner'),worker=await switchTo('employee-5'),c=await switchTo('coordinator-1'),c2=await switchTo('coordinator-2');
+ const view=async token=>{const r=await requestCall('planning',undefined,token);assert.equal(r.status,200);return (await r.json()).state;};
+ const cmd=(token,kind,value,version=row.version)=>requestCall('planning-change',{version,command:{kind,value,actor:'planner',reviewerId:'admin',employee:'m6',coordinator:'m7'}},token);
+ const value={id:'r1',shift:'s1',kind:'replacement',target:'a1',preferred:'m5'};
+ assert.equal((await cmd(c2,'personnel-request',value)).status,400);
+ assert.equal((await cmd(worker,'personnel-request',value)).status,400);
+ assert.equal((await cmd(c,'personnel-request',value)).status,200);
+ assert.equal((await view(c2)).personnelRequests.requests.length,0);assert.equal((await view(worker)).personnelRequests.requests.length,0);
+ assert.equal((await cmd(c,'staffing-proposal',{id:'old',shift:'s1',action:'unassign',assignment:{id:'a1',shift:'s1'}})).status,400);
+ const review={id:'r1',decision:'approve',employees:['m5'],note:'Intern'};
+ assert.equal((await cmd(c,'personnel-review',review)).status,400);
+ assert.equal((await cmd(p,'personnel-review',review)).status,400);assert.equal(row.state.assignments[0].id,'a1');
+ const date=state.shifts[0].date;
+ assert.equal((await cmd(worker,'workforce-profile',{id:'m5',profile:{weekly:[],exceptions:[{date,start:'00:00',end:'24:00',status:'available'}]}})).status,200);
+ assert.equal((await cmd(p,'workforce-legal-review',{id:'review1',employee:'m5',shift:'s1',classification:'required',demoOnly:true,reason:'Fictieve beoordeling'})).status,200);
+ assert.equal((await cmd(p,'personnel-review',review,0)).status,409);
+ assert.equal((await cmd(p,'personnel-review',review)).status,200);
+ assert.equal(row.state.assignments.length,4);assert.equal(row.state.assignments.some(a=>a.id==='a1'),false);
+ assert.equal((await view(c)).personnelRequests.requests[0].internalNote,undefined);
+ assert.equal((await view(p)).personnelRequests.requests[0].internalNote,'Intern');
+ const disabled=makeHandler({...env,NVO_PORTAL_PERSONNEL_REQUESTS_TEST:'false'},fetcher);
+ assert.equal((await requestCall('planning',undefined,p,disabled)).status,503);
+});

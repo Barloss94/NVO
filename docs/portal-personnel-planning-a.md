@@ -224,3 +224,39 @@ kan opnieuw interesse worden aangegeven; oude interesses worden nooit
 automatisch gereactiveerd. Intrekken, sluiten en toewijzen bewaren de
 interessehistorie. Geen mail/push geactiveerd; A06 volgt. De proefomgeving
 en testidentiteiten blijven gescheiden van definitieve publicatie.
+
+### A04 – Uitgebreide personeelsverzoeken
+
+In de ontwikkelproef vereist dit aanvullend
+`NVO_PORTAL_PERSONNEL_REQUESTS_TEST=true` naast A01–A03. Een daadwerkelijk
+aan de dienst toegewezen coördinator kan zonder voorafgaande toestemming
+een aanvraag indienen voor extra eigen medewerkers (functie en aantal),
+een specifieke medewerker of vervanging van een reeds toegewezen medewerker.
+Bij vervanging kan een voorkeur worden opgegeven, anders kiest de planner.
+BRL is nog niet inzetbaar; de coördinatorplaats zelf wijzigt de planner
+rechtstreeks. De coördinator ziet uitsluitend de eigen dienstbezetting en
+de status van eigen verzoeken; bij indienen worden beschikbaarheid,
+kwalificatie en ander rooster van kandidaten niet geraadpleegd of onthuld.
+
+Via het centrale overzicht kan de planner een aanvraag afwijzen of concrete
+nieuwe medewerkers kiezen en goedkeuren. Bij extra personeel kan een deel
+worden toegekend, met interne motivering. Ook een andere kandidaat dan de
+voorkeur is mogelijk. De server voert de normale A01/A02-toepassingscontroles
+en overlapcontrole uit; A03-interesses worden daarna opnieuw beoordeeld.
+Een vervanging vóór de eerste tijdregistratie verwijdert de oude toewijzing
+en plaatst de nieuwe atomair, met behoud van postmodus, toegewezen posten,
+functiecombinatie en historie. Als één controle faalt, wordt geen enkele
+toewijzing of verwijdering opgeslagen. Een vervangingsverzoek waarvoor al
+tijdregistratie bestaat mag worden ingediend, maar kan niet destructief worden
+goedgekeurd; afzonderlijke verwerking met behoud van gewerkte uren is nodig.
+Bij goedgekeurde vervanging op een vrijgegeven dienst krijgt de vervangen
+medewerker een persoonlijke melding.
+
+Openstaande verzoeken sluiten bij einde dienst (Amsterdamse tijd), een
+materiële dienstwijziging, een andere coördinator of gewijzigde oorspronkelijke
+inzet. De coördinator kan een openstaand eigen verzoek intrekken. Beslissingen,
+interne motivering en concrete resultaten blijven bij de planner zichtbaar;
+de coördinator ontvangt een generieke statusmelding zonder persoonlijke
+informatie over kandidaten. De bestaande posttoewijzing voor reeds
+toegewezen medewerkers blijft rechtstreeks mogelijk. Oude proefvoorstellen
+zijn bewaard en nog afhandelbaar; nieuwe aanvragen gebruiken A04.

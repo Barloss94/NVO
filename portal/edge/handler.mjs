@@ -7,6 +7,7 @@ import {initialPlanning,applyPlanning,normalizePlanning,instructionExport} from 
 import {initialWorkforce,normalizeWorkforce,workforceCommands,applyWorkforceCommand,enforceWorkforceTransition} from '../../src/lib/portal/workforce-workflow.mjs';
 import {initialDeployment,normalizeDeployment,deploymentCommands,applyDeploymentCommand,enforceDeploymentTransition} from '../../src/lib/portal/deployment-functions.mjs';
 import {initialOpenServices,normalizeOpenServices,openServiceCommands,applyOpenServiceCommand} from '../../src/lib/portal/open-services.mjs';
+import {personnelCommands,initialPersonnelRequests,normalizePersonnelRequests,applyPersonnelCommand} from '../../src/lib/portal/personnel-requests.mjs';
 import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session,x-nvo-demo-identity','Vary':'Origin'};
@@ -112,6 +113,9 @@ export function makeHandler(env,fetcher=fetch,push){
     const openServicesEnabled=functionsEnabled&&env.NVO_PORTAL_OPEN_SERVICES_TEST==='true';
     if(state.openServices&&!openServicesEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(openServicesEnabled){state.openServices??=initialOpenServices();normalizeOpenServices(state,now);}
+    const personnelEnabled=openServicesEnabled&&env.NVO_PORTAL_PERSONNEL_REQUESTS_TEST==='true';
+    if(state.personnelRequests&&!personnelEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
+    if(personnelEnabled){state.personnelRequests??=initialPersonnelRequests();normalizePersonnelRequests(state,now);}
     const visible=s=>scoped?demoPlanningView(s,identity,now):s;
     if(operation==='planning')return json(200,{version,state:visible(state)});
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
@@ -124,7 +128,10 @@ export function makeHandler(env,fetcher=fetch,push){
     if(allowed!==true)return json(429,{error:'Te veel wijzigingen; probeer later.'});
     let next;try{
      const command=scoped?bindDemoPlanningCommand(identity,input.command,state):input.command;
-     if(openServiceCommands.includes(command.kind)){
+     if(personnelCommands.includes(command.kind)){
+      if(!personnelEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
+      next=applyPersonnelCommand(state,command,now);
+     }else if(openServiceCommands.includes(command.kind)){
       if(!openServicesEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
       next=applyOpenServiceCommand(state,command,now);
      }else if(deploymentCommands.includes(command.kind)){
@@ -134,11 +141,14 @@ export function makeHandler(env,fetcher=fetch,push){
       if(!workforceEnabled)return json(403,{error:'Deze proefmodule is niet actief.'});
       next=applyWorkforceCommand(state,command,now);
      }else{
+      if(personnelEnabled&&command.kind==='staffing-proposal')throw Error('Gebruik het personeelsverzoek voor deze dienst.');
       next=applyPlanning(state,command,now);
       if(workforceEnabled)enforceWorkforceTransition(state,next,command,now);
       if(functionsEnabled)enforceDeploymentTransition(state,next,command,now);
      }
-     if(openServicesEnabled){normalizeOpenServices(next,now);if(new TextEncoder().encode(JSON.stringify(next)).length>475000)throw Error('De oefenplanning is vol.');}
+     if(openServicesEnabled)normalizeOpenServices(next,now);
+     if(personnelEnabled)normalizePersonnelRequests(next,now);
+     if(openServicesEnabled&&new TextEncoder().encode(JSON.stringify(next)).length>475000)throw Error('De oefenplanning is vol.');
     }catch(e){return json(400,{error:e.message});}
     const data={version:version+1,state:next,updated_at:now.toISOString()};
     if(row){
