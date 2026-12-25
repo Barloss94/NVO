@@ -12,7 +12,7 @@ import {listDemoIdentities} from '../edge/demo-identities.mjs';
 const now=new Date('2027-01-15T10:00:00Z'),planner={actor:'planner',reviewerId:'planner'},admin={actor:'planner',reviewerId:'admin'};
 const seed=()=>{const s=initialPlanning();s.shifts[0].coordinator='m7';s.shifts[0].date='2027-01-12';s.shifts.push({...s.shifts[0],id:'s2',date:'2027-01-16',start:'08:00',end:'16:00',coordinator:''});s.assignments.push({id:'a5',shift:'s2',employee:'m1',mode:'central',postIds:[],zone:''});s.workforce=initialWorkforce();s.deployment=initialDeployment();s.openServices=initialOpenServices();s.personnelRequests=initialPersonnelRequests();s.hours=initialHours();return normalizeDeployment(s);};
 const change=(s,actor,kind,value,at=now)=>applyHoursCommand(s,{...actor,kind,value},at);
-const contract=(s,options={})=>change(s,admin,'hours-contract',{id:'contract1',employee:'m1',from:'2027-01-01',through:null,unit:'week',kind:'fixed',minutes:2400,reason:'Fictief contract',...options});
+const contract=(s,options={})=>change(s,admin,'hours-contract',{id:'contract1',employee:'m1',from:'2027-01-01',through:null,unit:'week',kind:'fixed',minutes:2400,breakPayment:'unpaid',reason:'Fictief contract',...options});
 const actual=(s,overrides={})=>change(s,planner,'hours-actual',{id:'s1',employee:'m1',start:'2027-01-12T12:00',end:'2027-01-12T20:00',breaks:[{from:'2027-01-12T16:00',to:'2027-01-12T16:30'}],reason:'Fictieve bevestiging',...overrides});
 const pause=(s,overrides={})=>change(s,planner,'hours-plan-breaks',{id:'s2',employee:'m1',breaks:[{from:'2027-01-16T12:00',to:'2027-01-16T12:30'}],reason:'Pauze gepland',...overrides});
 const sum=s=>hoursSummary(s,'m1','2027-01-15','week',now);
@@ -33,12 +33,38 @@ test('contract history and calendar proration across effective changes; unknown 
 test('confirmed actual and explicit future breaks count once; total + balance exact; leave remains separate',()=>{
  let s=pause(actual(contract(seed())));let result=sum(s);
  assert.equal(result.confirmed,450);assert.equal(result.planned,450);assert.equal(result.estimated,0);
- assert.equal(result.total,900);assert.equal(result.delta,-1500);assert.equal(result.rows.length,2);
+ assert.equal(result.total,900);assert.equal(result.service.total,960);assert.equal(result.paid.total,900);assert.equal(result.delta,-1500);assert.equal(result.rows.length,2);
  s.workforce.vacations.push({id:'v1',employee:'m1',from:'2027-01-14',to:'2027-01-14',status:'established',changes:[]});
  s=change(s,planner,'hours-leave',{id:'leave1',employee:'m1',date:'2027-01-14',minutes:240,reason:'Fictieve verlofuren'});result=sum(s);
  assert.equal(result.leave,240);assert.equal(result.leaveDays,1);assert.equal(result.total,900);
  s.workforce.vacations[0].changes.push({from:'2027-01-14',to:'2027-01-14'});
  assert.equal(sum(s).leave,0);
+});
+test('paid breaks affect contract balance but never net work; unknown policy is not assumed',()=>{
+ const s=pause(actual(contract(seed(),{breakPayment:'paid'})));
+ const r=sum(s);
+ assert.equal(r.total,900);assert.equal(r.service.total,960);
+ assert.equal(r.paid.confirmed,480);assert.equal(r.paid.planned,480);assert.equal(r.paid.total,960);assert.equal(r.delta,-1440);
+ const old=structuredClone(s);delete old.hours.contracts[0].breakPayment;
+ assert.equal(sum(old).total,900);assert.equal(sum(old).paid.total,null);assert.equal(sum(old).paid.unknownMinutes,60);assert.equal(sum(old).delta,null);
+ const noBreak=actual(contract(seed(),{breakPayment:'unknown'}),{breaks:[]});
+ assert.equal(sum(noBreak).paid.total,960);assert.equal(sum(noBreak).total,960);
+ assert.ok(!sum(noBreak).issues.some(i=>i.message.includes('pauzeplan')));
+ assert.ok(!hoursPlanningSignals(noBreak,'m1',noBreak.shifts[1]).some(i=>i.includes('Standaardpauze')));
+ const changed=change(old,admin,'hours-contract-break-payment',{id:'contract1',breakPayment:'unpaid',reason:'Historische afspraak bevestigd'});
+ assert.equal(sum(changed).paid.total,900);assert.equal(changed.hours.audit.at(-1).action,'contract-break-payment');
+ assert.equal(old.hours.contracts[0].breakPayment,undefined);
+ assert.throws(()=>change(s,planner,'hours-contract-break-payment',{id:'contract1',breakPayment:'unpaid',reason:'Geen bevoegdheid'}),/hoofdbeheerder/);
+ assert.throws(()=>change(s,admin,'hours-contract-break-payment',{id:'contract1',breakPayment:'other',reason:'Ongeldig'}),/hoofdbeheerder/);
+});
+test('overnight break uses effective contract on each local day and clips across periods',()=>{
+ let s=contract(seed(),{breakPayment:'paid'});
+ s=contract(s,{id:'contract2',from:'2027-01-18',breakPayment:'unpaid',closePrevious:true});
+ s.shifts[1].date='2027-01-17';s.shifts[1].start='22:00';s.shifts[1].end='06:00';s.shifts[1].overnight=true;
+ s=pause(s,{breaks:[{from:'2027-01-17T23:30',to:'2027-01-18T00:30'}]});
+ const a=sum(s),b=hoursSummary(s,'m1','2027-01-18','week',now);
+ assert.equal(a.planned,90);assert.equal(a.paid.planned,120);assert.equal(a.service.planned,120);
+ assert.equal(b.planned,330);assert.equal(b.paid.planned,330);assert.equal(b.service.planned,360);
 });
 test('missing past checkout is unknown, complete attendance is gross estimate, later changes invalidate confirmation',()=>{
  let s=contract(seed());let result=sum(s);
@@ -84,7 +110,10 @@ test('verified endpoint: contract admin only, planner hours, no coordinator/work
  const cmd=(token,kind,value,version=row.version)=>request('planning-change',{version,command:{kind,value,actor:'planner',reviewerId:'admin',employee:'m1',coordinator:'m7'}},token);
  const value={id:'c1',employee:'m1',from:'2026-01-01',through:null,unit:'week',kind:'fixed',minutes:2400,reason:'Oefencontract'};
  assert.equal((await cmd(p,'hours-contract',value)).status,400);assert.equal((await cmd(c,'hours-contract',value)).status,400);assert.equal((await cmd(root,'hours-contract',value)).status,200);
- assert.equal((await view(p)).hours.contracts.length,1);assert.equal((await view(worker)).hours,undefined);assert.equal((await view(c)).hours,undefined);
+ assert.equal((await view(p)).hours.contracts.length,1);
+ const correction={id:'c1',breakPayment:'paid',reason:'Oefenafspraak'};
+ for(const actor of [p,worker,c])assert.equal((await cmd(actor,'hours-contract-break-payment',correction)).status,400);
+ assert.equal((await cmd(root,'hours-contract-break-payment',correction)).status,200);assert.equal((await view(p)).hours.contracts[0].breakPayment,'paid');assert.equal((await view(worker)).hours,undefined);assert.equal((await view(c)).hours,undefined);
  assert.equal((await cmd(worker,'hours-actual',{id:'s1',employee:'m1'})).status,400);
  assert.equal((await cmd(root,'hours-contract-end',{id:'c1',through:'2027-12-31',reason:'Oefen'},0)).status,409);
  const disabled=makeHandler({...env,NVO_PORTAL_HOURS_TEST:'false'},fetcher);assert.equal((await request('planning',undefined,p,disabled)).status,503);

@@ -58,7 +58,9 @@ for(const width of [390,1440])test('A05b: preview and server release gate '+widt
  await staff();
  const panel=page.getByRole('region',{name:'Arbeidstijden dienst',exact:true});
  await panel.getByText('Oefenmedewerker 01',{exact:true}).click();
- await expect(panel.getByRole('region',{name:'Arbeidstijdencontrole',exact:true})).toContainText('Dienst langer dan 12 uur zonder aantoonbaar voldoende pauzeplan.');
+ await expect(panel.getByRole('region',{name:'Arbeidstijdencontrole',exact:true})).toContainText('Meer dan 12 uur ingeplande werktijd in de dienst.');
+ await expect(panel.getByText('Onzekerheden en reikwijdte',{exact:false})).toHaveCount(0);
+ await expect(panel.getByText('Standaardpauze mogelijk onvoldoende.',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Dienst vrijgeven',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Arbeidstijdencontrole (proef)');
  expect(state.shifts[0].status).toBe('draft');
@@ -81,7 +83,7 @@ for(const width of [390,1440])test('A05b: preview and server release gate '+widt
  await page.getByRole('button',{name:'Medewerker inplannen',exact:true}).click();
  await page.getByLabel('Medewerker',{exact:true}).selectOption('m5');
  const preview=page.getByRole('region',{name:'Verwacht urensaldo',exact:true});
- await expect(preview.getByRole('region',{name:'Arbeidstijdencontrole',exact:true})).toContainText('Dienst langer dan 12 uur zonder aantoonbaar voldoende pauzeplan.');
+ await expect(preview.getByRole('region',{name:'Arbeidstijdencontrole',exact:true})).toContainText('Meer dan 12 uur ingeplande werktijd in de dienst.');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
  await switchTo('employee-1');
  await expect(page.getByRole('region',{name:'Arbeidstijden dienst',exact:true})).toHaveCount(0);

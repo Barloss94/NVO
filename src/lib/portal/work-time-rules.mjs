@@ -44,8 +44,8 @@ function record(state,shift,e,now){
  else if(b<=now){if(shift.status==='draft')return null;source='verstreken dienst zonder bevestigde werktijd';}
  else if(plan?.scope===signature(shift)){breaks=plan.breaks;known=a>=now;source=known?'vastgelegd pauzeplan':'lopende dienst (werktijd nog niet bevestigd)';}
  if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return {shift,invalid:true};
- const segments=net(a,b,breaks),work=minutes(segments),qualifying=breaks.filter(p=>Date.parse(p.from)>a&&Date.parse(p.to)<b&&Date.parse(p.to)-Date.parse(p.from)>=15*MIN).reduce((n,p)=>n+(Date.parse(p.to)-Date.parse(p.from))/MIN,0);
- return {shift,a,b,segments,work,qualifying,known,source,...nights(segments,a,b)};
+ const segments=net(a,b,breaks),work=minutes(segments);
+ return {shift,a,b,segments,work,known,source,...nights(segments,a,b)};
 }
 function weekWindows(a,b,n){
  const start=monday(day(a)),end=monday(day(b-1)),out=[];
@@ -91,8 +91,7 @@ export function workTimeAssessment(state,employee,shift,options={}){
   const known=duration(certain,w.a,w.b)+credit(w),estimate=duration(estimated,w.a,w.b)+credit(w);
   if(known>threshold||estimate>threshold)addFinding(code,known>threshold&&!override?'block':'review',label+' mogelijk overschreden.',w.date+' t/m '+add(w.through,-1)+': '+format(estimate/60)+' uur indicatief; '+format(known/60)+' uur op basis van vastgelegde gegevens. Grens '+format(threshold/60)+' uur.',estimate);
  };
- if(candidate.work>720)addFinding('duty-12',candidate.known||candidate.a>=now&&candidate.source==='bruto rooster (pauzes onbekend)'?'block':'review',candidate.known?'Meer dan 12 werkuren in de dienst volgens deze registratie.':'Dienst langer dan 12 uur zonder aantoonbaar voldoende pauzeplan.',format(candidate.work/60)+' uur; controleer werkelijke of geplande pauzes.',candidate.work);
- if(candidate.work>600&&candidate.qualifying<45||candidate.work>330&&candidate.qualifying<30)addFinding('break','review','Standaardpauze mogelijk onvoldoende.',format(candidate.qualifying)+' minuten kwalificerende pauze; standaard 30 minuten bij meer dan 5,5 uur en 45 minuten bij meer dan 10 uur werk. Cao-afwijkingen niet vastgesteld.');
+ if(candidate.work>720)addFinding('duty-12',candidate.known||candidate.a>=now&&candidate.source==='bruto rooster (pauzes onbekend)'?'block':'review',candidate.known?'Meer dan 12 werkuren in de dienst volgens deze registratie.':'Meer dan 12 uur ingeplande werktijd in de dienst.',format(candidate.work/60)+' uur; controleer de werkelijke of ingeplande werktijd.',candidate.work);
  for(const w of weekWindows(a,b,1))limit(w,'week-60',3600,'60 uur per werkweek');
  for(const w of weekWindows(a,b,4))limit(w,'weeks4-55',4*55*60,'Gemiddeld 55 uur per week over 4 weken',true);
  for(const w of weekWindows(a,b,16)){

@@ -15,11 +15,12 @@ const admin=c=>planner(c)&&c.reviewerId==='admin';
 const note=v=>typeof v==='string'&&v.trim().length>0&&v.length<=500&&!v.includes('\0');
 const key=(shift,employee)=>shift+':'+employee;
 const lookup=(list,id)=>list.find(x=>x.id===id);
+const paymentModes=['unknown','paid','unpaid'];
 const assigned=(state,s,employee)=>s.coordinator===employee||state.assignments.some(a=>a.shift===s.id&&a.employee===employee);
 const signature=s=>JSON.stringify([s.date,s.start,s.end,s.overnight]);
 const fingerprint=a=>JSON.stringify([a?.checkIn??null,a?.checkOut??null,a?.recordedStart??null,a?.recordedEnd??null]);
 const leaveActive=(state,employee,date)=>!!state.workforce?.vacations.some(v=>v.employee===employee&&v.status==='established'&&v.from<=date&&v.to>=date&&!v.changes.some(c=>c.from<=date&&c.to>=date));
-export const hoursCommands=Object.freeze(['hours-contract','hours-contract-end','hours-plan-breaks','hours-actual','hours-leave']);
+export const hoursCommands=Object.freeze(['hours-contract','hours-contract-end','hours-contract-break-payment','hours-plan-breaks','hours-actual','hours-leave']);
 export const initialHours=()=>({contracts:[],plannedBreaks:{},actual:{},leave:{},audit:[]});
 export function shiftInterval(s){return [localInstant(s.date+'T'+s.start),localInstant((s.overnight?addDays(s.date,1):s.date)+'T'+s.end)];}
 export function contractPeriod(date,unit){
@@ -59,23 +60,46 @@ function netSegments(start,end,breaks=[]){
 const duration=segments=>segments.reduce((n,[a,b])=>n+Math.max(0,b-a)/MIN,0);
 function union(segments){const result=[];for(const [a,b] of [...segments].sort((x,y)=>x[0]-y[0])){const prev=result.at(-1);if(prev&&a<=prev[1])prev[1]=Math.max(prev[1],b);else result.push([a,b]);}return result;}
 function subtract(segments,covered){let result=segments;for(const [a,b] of covered)result=result.flatMap(([x,y])=>b<=x||a>=y?[[x,y]]:[...(x<a?[[x,a]]:[]),...(b<y?[[b,y]]:[])]);return result;}
+// Apply the policy effective on each Amsterdam calendar day, including overnight services.
+function paymentSegments(state,employee,gross,work){
+ const paid=[...work],unknown=[];
+ for(const [a,b] of subtract(gross,work)){
+  for(let x=a;x<b;){
+   const date=dayAt(x),y=Math.min(b,midnight(addDays(date,1)));
+   const mode=contractOn(state,employee,date)?.breakPayment;
+   if(mode==='paid')paid.push([x,y]);else if(mode!=='unpaid')unknown.push([x,y]);
+   x=y;
+  }
+ }
+ return {paid,unknown};
+}
+const categories=()=>({confirmed:[],estimated:[],planned:[],draft:[]});
+function aggregate(ranges){
+ const confirmed=union(ranges.confirmed),estimated=subtract(union(ranges.estimated),confirmed);
+ const worked=union([...confirmed,...estimated]),planned=subtract(union(ranges.planned),worked);
+ return {confirmed:duration(confirmed),estimated:duration(estimated),planned:duration(planned),draft:duration(subtract(union(ranges.draft),worked)),total:duration([...worked,...planned])};
+}
 const clip=(segments,from,to)=>segments.map(([a,b])=>[Math.max(a,from),Math.min(b,to)]).filter(([a,b])=>b>a);
 function audit(h,record){check(h.audit.length<1500,'De oefenurenhistorie is vol.');h.audit.push(record);}
 export function applyHoursCommand(previous,command,now=new Date()){
  const s=structuredClone(previous),h=s.hours,v=command.value,at=new Date(now).toISOString();
  check(h&&v&&id(v.id)&&hoursCommands.includes(command.kind),'Deze proefmodule is niet actief.');
  if(command.kind==='hours-contract'){
-  check(admin(command)&&member(v.employee)&&validDate(v.from)&&(v.through===null||validDate(v.through)&&v.through>=v.from)&&['week','month','year'].includes(v.unit)&&['fixed','on-call'].includes(v.kind)&&Number.isSafeInteger(v.minutes)&&v.minutes>=0&&v.minutes<=({week:3600,month:16000,year:190000})[v.unit]&&note(v.reason),'Alleen hoofdbeheerder/directie beheert geldige fictieve contractgegevens.');
+  check(admin(command)&&member(v.employee)&&validDate(v.from)&&(v.through===null||validDate(v.through)&&v.through>=v.from)&&['week','month','year'].includes(v.unit)&&['fixed','on-call'].includes(v.kind)&&Number.isSafeInteger(v.minutes)&&v.minutes>=0&&v.minutes<=({week:3600,month:16000,year:190000})[v.unit]&&(v.breakPayment===undefined||paymentModes.includes(v.breakPayment))&&note(v.reason),'Alleen hoofdbeheerder/directie beheert geldige fictieve contractgegevens.');
   check(!lookup(h.contracts,v.id)&&h.contracts.length<300,'Contractrecord bestaat al of maximum bereikt.');
   const old=h.contracts.find(c=>c.employee===v.employee&&!c.through&&c.from<v.from);
   if(old&&v.closePrevious===true){const before={...old};old.through=addDays(v.from,-1);audit(h,{at,actor:command.reviewerId,action:'contract-end',before,after:{...old},reason:v.reason});}
   check(!h.contracts.some(c=>c.employee===v.employee&&c.from<=(v.through??'2099-12-31')&&v.from<=(c.through??'2099-12-31')),'Contractperiodes mogen niet overlappen. Sluit zo nodig het vorige open contract af.');
-  const record={id:v.id,employee:v.employee,from:v.from,through:v.through,unit:v.unit,kind:v.kind,minutes:v.minutes};h.contracts.push(record);
-  audit(h,{at,actor:command.reviewerId,action:'contract',before:null,after:record,reason:v.reason});
+  const record={id:v.id,employee:v.employee,from:v.from,through:v.through,unit:v.unit,kind:v.kind,minutes:v.minutes,breakPayment:v.breakPayment??'unknown'};h.contracts.push(record);
+  audit(h,{at,actor:command.reviewerId,action:'contract',before:null,after:{...record},reason:v.reason});
  }else if(command.kind==='hours-contract-end'){
   const c=lookup(h.contracts,v.id);
   check(admin(command)&&c&&validDate(v.through)&&v.through>=c.from&&(!c.through||v.through<=c.through)&&note(v.reason),'Sluit als hoofdbeheerder een geldige bestaande contractperiode af.');
   const before={...c};c.through=v.through;audit(h,{at,actor:command.reviewerId,action:'contract-end',before,after:{...c},reason:v.reason});
+ }else if(command.kind==='hours-contract-break-payment'){
+  const c=lookup(h.contracts,v.id);
+  check(admin(command)&&c&&paymentModes.includes(v.breakPayment)&&note(v.reason),'Alleen hoofdbeheerder/directie mag de pauzebetaling van deze contractperiode corrigeren.');
+  const before={...c};c.breakPayment=v.breakPayment;audit(h,{at,actor:command.reviewerId,action:'contract-break-payment',before,after:{...c},reason:v.reason});
  }else if(command.kind==='hours-leave'){
   check(planner(command)&&member(v.employee)&&validDate(v.date)&&leaveActive(s,v.employee,v.date)&&Number.isSafeInteger(v.minutes)&&v.minutes>=0&&v.minutes<=1440&&note(v.reason),'Vul bevestigde verlofuren in voor een vastgestelde vakantiedag.');
   const k=key(v.date,v.employee),before=h.leave[k]??null,record={employee:v.employee,date:v.date,minutes:v.minutes,...(h.complianceVersion?{statutoryCredit:v.statutoryCredit===true}:{}),at,actor:command.reviewerId,reason:v.reason};h.leave[k]=record;
@@ -105,20 +129,30 @@ export function hoursSummary(state,employee,date,selection='contract',now=new Da
  const period=contractPeriod(date,selection==='contract'?contract?.unit??'week':selection);
  const target=contractTarget(state,employee,period),from=midnight(period.from),to=midnight(period.to),current=+new Date(now),h=state.hours;
  let confirmed=0,estimated=0,planned=0,draft=0,unknown=0,leave=0,leaveDays=0,leaveUnconfirmed=0;
- const rows=[],issues=[],ranges={confirmed:[],estimated:[],planned:[],draft:[]};
+ const rows=[],issues=[],ranges=categories(),serviceRanges=categories(),paidRanges=categories(),unresolved=categories();
  const issue=(s,message)=>{issues.push({shift:s.id,message});};
  for(const shift of state.shifts.filter(s=>assigned(state,s,employee))){
   let start,end;try{[start,end]=shiftInterval(shift);if(end<=start)throw Error();}catch{if(shift.date>=period.from&&shift.date<period.to){unknown++;issue(shift,'Diensttijd is niet eenduidig (zomertijd of ongeldige tijd).');}continue;}
   const a=attendanceFor(state,shift.id,employee),record=h?.actual[key(shift.id,employee)],plan=h?.plannedBreaks[key(shift.id,employee)];
   const atStart=Date.parse(a?.checkIn??''),atEnd=Date.parse(a?.checkOut??''),rs=Date.parse(record?.start??''),re=Date.parse(record?.end??'');
   if(!(end>from&&start<to)&&!(finite(rs)&&finite(re)&&re>from&&rs<to)&&!(finite(atStart)&&atStart<to&&(finite(atEnd)?atEnd:Math.min(current,end))>from))continue;
-  const row={shift:shift.id,date:shift.date,project:state.projects.find(p=>p.id===shift.project)?.name??'Project',confirmed:0,estimated:0,planned:0,unknown:false,source:''};
-  const add=(category,segments)=>{const clipped=clip(segments,from,to);row[category]+=duration(clipped);ranges[category].push(...clipped);if(category==='planned'&&shift.status==='draft')ranges.draft.push(...clipped);};
+  const row={shift:shift.id,date:shift.date,project:state.projects.find(p=>p.id===shift.project)?.name??'Project',confirmed:0,estimated:0,planned:0,serviceMinutes:0,paidMinutes:0,paidUnknown:0,unknown:false,source:''};
+  const add=(category,segments,grossSegments=segments)=>{
+   const clipped=clip(segments,from,to),gross=clip(grossSegments,from,to);
+   const payment=paymentSegments(state,employee,gross,clipped);
+   row[category]+=duration(clipped);
+   row.serviceMinutes+=duration(gross);
+   row.paidMinutes+=duration(payment.paid);
+   row.paidUnknown+=duration(payment.unknown);
+   for(const [target,intervals] of [[ranges,clipped],[serviceRanges,gross],[paidRanges,payment.paid],[unresolved,payment.unknown]]){
+    target[category].push(...intervals);if(category==='planned'&&shift.status==='draft')target.draft.push(...intervals);
+   }
+  };
   const missing=message=>{row.unknown=true;issue(shift,message);};
   const planValid=plan?.scope===signature(shift),pBreaks=planValid?plan.breaks:[];
   if(record){
    const consistent=record.attendance===fingerprint(a);
-   add(consistent?'confirmed':'estimated',netSegments(rs,re,record.breaks));
+   add(consistent?'confirmed':'estimated',netSegments(rs,re,record.breaks),[[rs,re]]);
    row.source=consistent?'Bevestigde werkregistratie':'Werkregistratie opnieuw controleren';
    if(!consistent)issue(shift,'Aanwezigheidsregistratie gewijzigd na urenbevestiging.');
   }else if(finite(atStart)&&finite(atEnd)&&atEnd>=atStart){
@@ -134,10 +168,10 @@ export function hoursSummary(state,employee,date,selection='contract',now=new Da
     if(finite(atStart)&&atStart<current){add('estimated',[[atStart,Math.min(current,end)]]);row.source='Lopend: voorlopige aanwezigheid';}
     else{missing('Lopende dienst zonder check-in; verstreken uren onbekend.');row.source='Lopend: onvolledig';}
    }else row.source=shift.status==='draft'?'Gepland (concept)':'Gepland';
-   add('planned',clip(netSegments(start,end,pBreaks),current,Infinity));
-   if(!planValid&&row.planned>0&&end-start>5.5*60*MIN)issue(shift,'Geen geldig pauzeplan: geplande uren zijn een bruto schatting.');
+   add('planned',clip(netSegments(start,end,pBreaks),current,Infinity),clip([[start,end]],current,Infinity));
   }
   confirmed+=row.confirmed;estimated+=row.estimated;planned+=row.planned;if(shift.status==='draft')draft+=row.planned;if(row.unknown)unknown++;
+  if(row.paidUnknown)row.paidMinutes=null;
   rows.push(row);
  }
  for(let d=period.from;d<period.to;d=addDays(d,1))if(leaveActive(state,employee,d)){
@@ -148,7 +182,11 @@ export function hoursSummary(state,employee,date,selection='contract',now=new Da
  confirmed=duration(confirmedRanges);estimated=duration(estimatedRanges);planned=duration(plannedRanges);draft=duration(subtract(union(ranges.draft),workedRanges));
  const total=confirmed+estimated+planned;
  if(gross-total>0.001){unknown++;issues.push({shift:'',message:'Tijdregistraties overlappen: dubbele tijd niet meegeteld. Controleer de dienstregistraties.'});}
- return {employee,period,contract,contractMinutes:target.target,knownContractMinutes:target.known,missingContractDays:target.missingDays,confirmed,estimated,planned,draft,total,delta:target.target===null||unknown?null:total-target.target,unknown,leave,leaveDays,leaveUnconfirmed,issues,rows};
+ const service=aggregate(serviceRanges),paidKnown=aggregate(paidRanges),paidMissing=aggregate(unresolved);
+ // Never assume an undocumented pay policy or deduct an unrecorded break.
+ const paid={...paidKnown,knownTotal:paidKnown.total,unknownMinutes:paidMissing.total};
+ for(const c of ['confirmed','estimated','planned','draft','total'])if(paidMissing[c]>0)paid[c]=null;
+ return {employee,period,contract,service,paid,contractMinutes:target.target,knownContractMinutes:target.known,missingContractDays:target.missingDays,confirmed,estimated,planned,draft,total,delta:target.target===null||unknown||paid.total===null?null:paid.total-target.target,unknown,leave,leaveDays,leaveUnconfirmed,issues,rows};
 }
 // A factual work registration may never vanish through roster removal,
 // replacement, or an administrative change of the original service times.
@@ -163,7 +201,7 @@ export function hoursCandidatePreview(state,employee,shift,now=new Date(state.ho
  const before=hoursSummary(state,employee,shift.date,'contract',now);
  const next=assigned(state,shift,employee)?state:{...state,assignments:[...state.assignments,{id:'hours-preview',shift:shift.id,employee,mode:'central',postIds:[],zone:''}]};
  const after=hoursSummary(next,employee,shift.date,'contract',now);
- return {before,after,added:after.total-before.total};
+ return {before,after,added:after.total-before.total,paidAdded:before.paid.total===null||after.paid.total===null?null:after.paid.total-before.paid.total};
 }
 // Conservative, informational screening only. No applicable law/CBA or
 // outside-employer hours have been established. Never authorize work from this.
@@ -172,8 +210,6 @@ export function hoursPlanningSignals(state,employee,shift){
  let a,b;try{[a,b]=shiftInterval(shift);}catch{return ['Diensttijd is door de zomertijd niet eenduidig.'];}
  const plan=state.hours?.plannedBreaks[key(shift.id,employee)],net=duration(netSegments(a,b,plan?.scope===signature(shift)?plan.breaks:[]));
  if(net>12*60)signals.push('Standaardgrens van 12 werkuren per dienst mogelijk overschreden.');
- const qualifying=plan?.scope===signature(shift)?plan.breaks.filter(p=>Date.parse(p.from)>a&&Date.parse(p.to)<b&&Date.parse(p.to)-Date.parse(p.from)>=15*MIN).reduce((n,p)=>n+(Date.parse(p.to)-Date.parse(p.from))/MIN,0):0;
- if(net>10*60&&qualifying<45||net>5.5*60&&qualifying<30)signals.push('Standaardpauze mogelijk onvoldoende of nog niet ingepland.');
  for(const s of state.shifts.filter(s=>s.id!==shift.id&&assigned(state,s,employee))){
   try{const [x,y]=shiftInterval(s);if(a<y&&x<b)signals.push('Werkelijke tijdsoverlap met dienst '+s.date+'.');else if((x>=b?x-b:a-y)<11*60*MIN)signals.push('Minder dan 11 uur rust tussen diensten ('+s.date+').');}catch{signals.push('Andere dienst met onduidelijke tijd: '+s.date+'.');}
  }

@@ -57,7 +57,7 @@ test('A01–A06: open interest, private coordinator request, leave and consultat
  const p='planner',a='admin',c='coordinator-1',other='coordinator-2',m='employee-5',v='employee-6',scope={employee:'m5',shift:'s1'},date='2027-01-15';
  const profile=(id,day,status)=>({id,profile:{weekly:[],exceptions:[{date:day,start:'00:00',end:'24:00',status}]}});
  const legal=(id,employee,shift,extra={})=>({id,employee,shift,classification:'required',demoOnly:true,reason:'Fictieve toets',...extra});
- await ok(a,'hours-contract',{id:'contract-m5',employee:'m5',from:'2027-01-01',through:null,unit:'week',kind:'fixed',minutes:2400,reason:'Fictieve afspraak'});
+ await ok(a,'hours-contract',{id:'contract-m5',employee:'m5',from:'2027-01-01',through:null,unit:'week',kind:'fixed',minutes:2400,breakPayment:'unpaid',reason:'Fictieve afspraak'});
  await ok(p,'function-requirements',{id:'s1',counts:{traffic:5,coordinator:1}});
  await ok(p,'open-service-visibility',{id:'s1',enabled:true});
  await denied(m,'open-service-interest',{id:'wrong-role',shift:'s1',function:'coordinator'},/niet beschikbaar/);

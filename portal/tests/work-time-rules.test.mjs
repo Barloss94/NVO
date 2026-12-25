@@ -21,6 +21,9 @@ test('exact standard service/pause boundaries, incomplete plans, DST, no fake le
  assert.equal(has(assessed(f,x),'duty-12'),false);
  assert.equal(has(assessed(f,x),'break'),false);
  assert.ok(has(assessed(f,x),'scope','incomplete'));
+ const ordinary=duty(f,'2027-01-08','08:00','16:00',{plan:false});
+ assert.equal(has(assessed(f,ordinary),'break'),false);
+ assert.equal(has(assessed(f,ordinary),'duty-12'),false);
  const y=duty(f,'2027-01-12','07:00','20:00',{plan:false});
  assert.ok(has(assessed(f,y),'duty-12','block'));
  const z=duty(f,'2027-03-28','01:00','04:00',{});

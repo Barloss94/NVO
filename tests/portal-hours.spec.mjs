@@ -61,12 +61,14 @@ for(const width of [390,1440])test('A05a: contract history, actual work, planned
  await form.getByLabel('Geldig vanaf').fill(shiftDate.slice(0,4)+'-01-01');
  await form.getByLabel('Contractperiode',{exact:true}).selectOption('year');
  await form.getByLabel('Contracturen per periode').fill('2000');
+ await form.getByLabel('Pauzebetaling').selectOption('paid');
  await form.getByLabel('Reden',{exact:true}).fill('Fictief jaarcontract');
  await form.getByRole('button',{name:'Contracturen opslaan'}).click();
  await expect.poll(()=>state.hours?.contracts?.length??0).toBe(1);
  await expect(stat('Contracturen')).toHaveText(/2.000,0 u/);
  await switchTo('planner');await openHours();await selectPeriod();
  await expect(overview().getByRole('button',{name:'Contractperiode toevoegen',exact:true})).toHaveCount(0);
+ await expect(overview().getByRole('button',{name:'Pauzebetaling corrigeren',exact:true})).toHaveCount(0);
  await overview().getByLabel('Dienst voor urenregistratie').selectOption('s1');
  form=overview().getByRole('form',{name:'Werkelijke uren registreren'});
  await form.getByLabel('Werkelijk begin').fill(shiftDate+'T12:00');
@@ -92,8 +94,12 @@ for(const width of [390,1440])test('A05a: contract history, actual work, planned
  await overview().getByLabel('Peildatum').fill(futureDate);
  await expect(stat('Nog gepland')).toHaveText('7,5 u');
  if(shiftDate.slice(0,4)===futureDate.slice(0,4)){
-  await expect(stat('Verwacht totaal')).toHaveText('15,0 u');
-  await expect(stat('Verwacht verschil')).toHaveText('−1.985,0 u');
+  await expect(stat('Arbeidsuren totaal')).toHaveText('15,0 u');
+  await expect(stat('Diensturen totaal')).toHaveText('16,0 u');
+  await expect(stat('Betaalde uren totaal')).toHaveText('16,0 u');
+  await expect(stat('Betaald bevestigd')).toHaveText('8,0 u');
+  await expect(stat('Betaald gepland')).toHaveText('8,0 u');
+  await expect(stat('Verwacht verschil')).toHaveText('−1.984,0 u');
  }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
  await page.getByRole('button',{name:'Medewerkers inplannen',exact:true}).click();

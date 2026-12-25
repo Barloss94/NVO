@@ -530,3 +530,9 @@ weer activeren. Geen nieuwe accounts, schemawijziging, productieactivering
 of geheimwijziging. De package- en presettests controleren alle afzonderlijke
 vlaggen, productiepoorten, onderhoudsmodus, ontbrekende oudersessie en het
 exacte verschil tussen de twee pakketten.
+
+### Aanpassing urenregistratie en planningssignalen
+
+- Diensturen (bruto), arbeidsuren (netto werk) en betaalde uren hebben afzonderlijke totalen; het contractsaldo gebruikt betaalde uren. Alleen daadwerkelijk geregistreerde pauzes verminderen arbeidsuren. Voorlopige aanwezigheid en planning blijven schattingen.
+- Hoofdbeheerder/directie beheert de pauzebetaalafspraak per contractperiode: doorbetaald, onbetaald of niet ingesteld. Een nieuwe afspraak krijgt een nieuwe ingangsdatum; historische correcties worden gemotiveerd en gelogd. Geen aanname bij oude contracten: met geregistreerde pauzes en onbekende afspraak is het betaalde totaal onbekend. Zonder geregistreerde pauze volgt geen fictieve aftrek.
+- Pauzeplan blijft optioneel; geen minimale-pauzewaarschuwing of extra plannerhandeling. De werk- en rusttijdgrenzen blijven onafhankelijk van betaalafspraken. Algemene reikwijdte, onzekerheden en bronnen staan hier in de documentatie in plaats van bij ieder personeelslid; concrete planningssignalen blijven zichtbaar. De berekening dekt alleen de geregistreerde NVO-uren volgens de algemene volwassenennorm; toepasselijke collectieve afwijkingen, andere arbeid en gelijkgestelde uren buiten registratie zijn niet vastgesteld. De centrale beoordeling van een eventuele pauze-uitzondering staat los van pauzebetaling; zo'n regeling wordt niet verondersteld.
