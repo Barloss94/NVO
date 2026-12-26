@@ -64,7 +64,7 @@ export default function PortalDemo(){
   return()=>{active=false;client.clear();};
  },[authorized,token,client,retry]);
  const selectIdentity=async(next:DemoIdentity)=>{
-  if(switching||busy||next.id===identity?.id)return;
+  if(switching||busy)return;
   setSwitching(true);setError('');
   try{await client.select(next.id);if(getCmsToken('demo')!==token)return;setIdentity(next);setTheme(null);setSection('planning');setItems([]);setFile(null);setConsent(false);setSelected('');setNotice('');}
   catch(e){setError((e as Error).message);}

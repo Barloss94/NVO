@@ -1,14 +1,14 @@
 // All requests use an authenticated parent session. Bind each operation to its original identity.
 export function createDemoIdentityClient(request,clock=Date.now){
  let current=null,pending=null,generation=0,switching=false;
- async function select(id){
+ async function select(id,renewalToken){
   const revision=++generation;
   switching=true;
   try{
-   const result=await request('demo-identity-switch',{id});
+   const result=await request('demo-identity-switch',{id,...(renewalToken?{renewalToken}:{})});
    if(typeof result?.token!=='string'||!Number.isFinite(result.expiresAt)||result.expiresAt<=clock())throw Error('Ongeldige testsessie');
    if(revision!==generation)throw Error('Testidentiteit gewijzigd');
-   current={id,token:result.token,expiresAt:result.expiresAt};
+   current={id,token:result.token,expiresAt:result.expiresAt,...(result.revocable?{revocable:true}:{})};
    return {...current};
   }finally{if(revision===generation)switching=false;}
  }
@@ -21,7 +21,7 @@ export function createDemoIdentityClient(request,clock=Date.now){
    if(!current||current.id!==id||switching&&pending?.id!==id)throw Error('Testidentiteit gewijzigd');
    if(current.expiresAt-clock()>60000&&!switching)return current.token;
    if(!pending||pending.id!==id){
-    const task=select(id);
+    const task=select(id,current.revocable?current.token:undefined);
     const entry={id,task};pending=entry;
     task.finally(()=>{if(pending===entry)pending=null;}).catch(()=>{});
    }

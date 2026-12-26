@@ -1,3 +1,4 @@
+import IdentitySecurity from './IdentitySecurity';
 import PersonalDetails,{type Details} from './PersonalDetails';
 import {useEffect,useRef,useState} from 'react';
 import {ShieldAlert,Phone} from 'lucide-react';
@@ -8,7 +9,7 @@ type Target={identity:string;name:string;shift:string|null};
 type Account={reason:string;contacted:string;action:string;details:string;at?:string};
 type Audit={id:string;actor:string;target:string;shift:string|null;at:string;own:boolean;requiresAccount:boolean;received?:boolean;account?:Account|null};
 type Duty={id:string;date:string;start:string;end:string;project:string;closedAt:string|null;canClose:boolean;pending:Audit[]};
-type Model={version:number;profile:Contact|null;targets:Target[];audit:Audit[];duties:Duty[];details?:Details};
+type Model={version:number;profile:Contact|null;targets:Target[];audit:Audit[];duties:Duty[];details?:Details;securityEnabled?:boolean};
 type Reveal={id:string;name:string;phone:string;relation:string;expiresAt:string;target:Target};
 const field='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text-nvo-navy',btn='nvo-button nvo-button--outline',primary='nvo-button nvo-button--primary';
 const blank:Contact={name:'',phone:'',relation:'',planner:false,coordinator:false};
@@ -49,6 +50,7 @@ export default function EmergencyProfile({call,identity,profile,planning,shift,r
  {!profile&&model?.details?.canReview&&model.details.requests.some(r=>r.status==='pending')&&<section className="nvo-card grid gap-2"><p role="status" className="font-semibold">{model.details.requests.filter(r=>r.status==='pending').length} openstaande profielwijziging(en)</p><button type="button" className={btn} onClick={onProfile}>Profielwijzigingen beoordelen</button></section>}
  {profile&&<section aria-label="Mijn profiel" className="nvo-card grid gap-4"><h2 className="text-xl">Mijn profiel</h2><p>{identity.label} · {identity.role==='admin'?'Management (hoofdbeheerder)':identity.role==='planner'?'Planner':identity.role==='coordinator'?'Coördinator':'Verkeersregelaar'}</p>
  {model?.details&&<PersonalDetails details={model.details} version={model.version} busy={busy} submit={(op,body,success)=>run(op,body,next=>{setModel(next);success(next);})} onDashboard={onDashboard}/>}
+ {model?.securityEnabled&&<IdentitySecurity call={call}/>}
  {!model?<p>Profiel wordt geladen…</p>:model.profile&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();save(contact);}}><h3 className="font-bold">Noodcontact (vrijwillig)</h3><p>Gebruik in deze test uitsluitend fictieve gegevens. Management heeft automatisch toegang bij registratie.</p>
  <label>Naam noodcontact<input maxLength={100} className={field} value={contact.name} onChange={e=>change({name:e.target.value})}/></label>
  <label>Telefoonnummer noodcontact<input type="tel" maxLength={32} className={field} value={contact.phone} onChange={e=>change({phone:e.target.value})}/></label>

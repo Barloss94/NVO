@@ -1,4 +1,4 @@
-import {detailsEnabled,detailsOperations,detailsView,detailsOperation} from './demo-profile-details.mjs';
+import {detailsEnabled,securityEnabled,detailsOperations,detailsView,detailsOperation} from './demo-profile-details.mjs';
 import {dashboardEnabled} from './demo-dashboard.mjs';
 import {registeredDemoIdentity} from './demo-identities.mjs';
 import {initialPlanning,attendanceFor,employees} from '../../src/lib/portal/planning.mjs';
@@ -58,13 +58,13 @@ export async function profileOperation({db,env,user,identity,operation,input,now
  const planning=plan?.state??initialPlanning(),planVersion=plan?.version??null;
  const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
  const roster=registry.map(r=>registeredDemoIdentity(env,r)).filter(Boolean);
- const output=v=>({...view(data,v,planning,identity,roster,now,planVersion),...(detailsEnabled(env)?{details:detailsView(data,planning,identity,roster,now)}:{})});
+ const output=v=>({...view(data,v,planning,identity,roster,now,planVersion),...(detailsEnabled(env)?{details:detailsView(data,planning,identity,roster,now,securityEnabled(env))}:{}),...(securityEnabled(env)?{securityEnabled:true}:{})});
  const current=()=>output(version);
  const commit=async(requirePlan=false)=>await db('rpc/nvo_portal_demo_profile_cas',{method:'POST',body:JSON.stringify({p_user_id:user,p_version:version,p_plan_version:requirePlan?planVersion:null,p_state:data})})===true;
  if(operation==='profile')return current();
  if(detailsOperations.includes(operation)){
   if(!detailsEnabled(env))return result(404,'Profielgegevens niet beschikbaar.');
-  return detailsOperation({data,identity,operation,input,now,version,commit,view:()=>output(version+1),db,user,roster});
+  return detailsOperation({data,identity,operation,input,now,version,commit,view:()=>output(version+1),db,user,roster,photoEnabled:securityEnabled(env)});
  }
  if(operation==='profile-save'){
   if(!staff(identity)||!own(input,'version,contact'))return result(403,'Geen bevoegdheid.');

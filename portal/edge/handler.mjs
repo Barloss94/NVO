@@ -1,3 +1,4 @@
+import {securityEnabled} from './demo-profile-details.mjs';
 import {profileEnabled,profileOperations,profileOperation} from './demo-profile.mjs';
 import {dashboardEnabled,dashboardOperation} from './demo-dashboard.mjs';
 import {makeDemoPush} from './demo-push.mjs';
@@ -5,7 +6,7 @@ import {notificationsEnabled,NOTIFICATIONS_VERSION,normalizeNotifications,notify
 import {demoPlanningView} from './demo-planning-view.mjs';
 import {bindDemoPlanningCommand} from './demo-planning-authority.mjs';
 import {registeredDemoIdentity,demoIdentitiesEnabled} from './demo-identities.mjs';
-import {issueDemoIdentity,verifyDemoIdentity} from './demo-identity-session.mjs';
+import {issueDemoIdentity,verifyDemoIdentity,validSessionId} from './demo-identity-session.mjs';
 import {initialPlanning,applyPlanning,normalizePlanning,instructionExport} from '../../src/lib/portal/planning.mjs';
 import {initialWorkforce,normalizeWorkforce,workforceCommands,applyWorkforceCommand,enforceWorkforceTransition} from '../../src/lib/portal/workforce-workflow.mjs';
 import {initialDeployment,normalizeDeployment,deploymentCommands,applyDeploymentCommand,enforceDeploymentTransition} from '../../src/lib/portal/deployment-functions.mjs';
@@ -77,32 +78,71 @@ export function makeHandler(env,fetcher=fetch,push){
    const members=await db('nvo_cms_members?user_id=eq.'+user+'&select=user_id');
    if(members.length)return json(403,{error:'Geen toegang tot proefportaal.'});
    // A visible inbox poll is passive: it must neither renew the parent session nor take a write lock.
-   if(!['notifications','profile'].includes(operationPath)){
+   if(!['notifications','profile','identity-sessions'].includes(operationPath)){
     const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
     if(!active)return json(401,{error:'Log opnieuw in.'});
    }
    const url=new URL(req.url),operation=url.pathname.split('/').at(-1);
    const scoped=demoIdentitiesEnabled(env);
+   const secured=securityEnabled(env);
+   const sessionPath='nvo_portal_demo_identity_sessions?user_id=eq.'+encodeURIComponent(user);
+   const activeSessions=id=>sessionPath+'&identity_id=eq.'+encodeURIComponent(id)+'&revoked_at=is.null&expires_at=gt.'+encodeURIComponent(now.toISOString());
+   const verify=async value=>{
+    const i=await verifyDemoIdentity(env,digest,value,+now);
+    if(!i)return null;
+    if(!secured)return i.sessionId?null:i;
+    if(!i.sessionId)return null;
+    const rows=await db(activeSessions(i.id)+'&id=eq.'+i.sessionId+'&select=id');
+    return rows?.length===1?i:null;
+   };
    const identityEnabled=async id=>{if(!/^(admin|planner|coordinator-[12]|employee-[1-6])$/.test(id||''))return false;const rows=await db('nvo_portal_demo_identities?id=eq.'+id+'&enabled=eq.true&select=id,role,employee_id,enabled');return rows.length===1&&!!registeredDemoIdentity(env,rows[0]);};
    if(['demo-identities','demo-identity-switch','demo-identity-verify'].includes(operation)){
     if(!scoped)return json(404,{error:'Niet gevonden.'});
     if(operation==='demo-identities'){const rows=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');return json(200,{identities:rows.map(r=>registeredDemoIdentity(env,r)).filter(Boolean)});}
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,2048)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}
     if(operation==='demo-identity-verify'){
-     const identity=await verifyDemoIdentity(env,digest,input?.token,+now);
-     return identity&&await identityEnabled(identity.id)?json(200,{identity}):json(403,{error:'Ongeldige identiteitssessie.'});
+     const identity=await verify(input?.token);
+     return identity&&await identityEnabled(identity.id)?json(200,{identity:{id:identity.id,label:identity.label,role:identity.role,employeeId:identity.employeeId}}):json(403,{error:'Ongeldige identiteitssessie.'});
     }
     const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-identity:'+user,p_limit:120,p_seconds:3600})});
     if(allowed!==true)return json(429,{error:'Te veel aanvragen.'});
     if(!await identityEnabled(input?.id))return json(403,{error:'Identiteit niet actief.'});
-    try{return json(200,{token:await issueDemoIdentity(env,digest,input?.id,+now),expiresAt:+now+900000});}catch{return json(400,{error:'Identiteit niet beschikbaar.'});}
+    if(secured&&input?.renewalToken!==undefined){
+     const old=await verify(input.renewalToken);
+     if(!old||old.id!==input.id)return json(403,{error:'Testsessie verlopen of ingetrokken. Selecteer de testidentiteit opnieuw.'});
+     // Renew the same session instead of duplicating a browser session.
+     const nextExpiry=new Date(+now+900000).toISOString();
+     const rows=await db(activeSessions(old.id)+'&id=eq.'+old.sessionId,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({expires_at:nextExpiry})});
+     if(rows?.length!==1)return json(403,{error:'Testsessie ingetrokken.'});
+     return json(200,{token:await issueDemoIdentity(env,digest,old.id,+now,old.sessionId),expiresAt:+now+900000,revocable:true});
+    }
+    try{
+     if(!secured)return json(200,{token:await issueDemoIdentity(env,digest,input.id,+now),expiresAt:+now+900000});
+     const id=crypto.randomUUID(),signed=await issueDemoIdentity(env,digest,input.id,+now,id);
+     // Keep only currently relevant short-lived metadata, never actual account tokens.
+     await db(sessionPath+'&expires_at=lte.'+encodeURIComponent(now.toISOString()),{method:'DELETE',headers:{Prefer:'return=minimal'}});
+     await db('nvo_portal_demo_identity_sessions',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({id,user_id:user,identity_id:input.id,created_at:now.toISOString(),expires_at:new Date(+now+900000).toISOString()})});
+     return json(200,{token:signed,expiresAt:+now+900000,revocable:true});
+    }catch{return json(503,{error:'Identiteit niet beschikbaar.'});}
    }
-   const identity=scoped?await verifyDemoIdentity(env,digest,req.headers.get('x-nvo-demo-identity'),+now):null;
+   const identity=scoped?await verify(req.headers.get('x-nvo-demo-identity')):null;
    if(scoped&&(!identity||!await identityEnabled(identity.id)))return json(403,{error:'Selecteer een geldige testidentiteit.'});
+   if(['identity-sessions','identity-session-revoke'].includes(operation)){
+    if(!scoped||!secured)return json(404,{error:'Sessiebeheer niet beschikbaar.'});
+    const scope=activeSessions(identity.id);
+    if(operation==='identity-session-revoke'){
+     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,2048)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}
+     if(!input||Object.keys(input).join(',')!=='id'||!validSessionId(input.id)||input.id===identity.sessionId)return json(400,{error:'Selecteer een andere actieve testsessie.'});
+     const changed=await db(scope+'&id=eq.'+input.id,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({revoked_at:now.toISOString()})});
+     if(changed?.length!==1)return json(404,{error:'Testsessie niet beschikbaar.'});
+    }
+    const rows=await db(scope+'&select=id,created_at,expires_at&order=created_at.desc');
+    return json(200,{sessions:rows.map(r=>({id:r.id,createdAt:r.created_at,expiresAt:r.expires_at,current:r.id===identity.sessionId}))});
+   }
    if(profileOperations.includes(operation)){
     if(!scoped||!profileEnabled(env))return json(404,{error:'Profiel niet beschikbaar.'});
     let input;
-    if(operation!=='profile'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
+    if(operation!=='profile'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,operation==='personal-photo-save'?48000:32000)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
     const result=await profileOperation({db,env,user,identity,operation,input,now});return json(result.status,result);
    }
    if(operation==='dashboard'||operation==='dashboard-save'){

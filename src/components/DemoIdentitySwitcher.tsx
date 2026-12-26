@@ -7,6 +7,7 @@ export default function DemoIdentitySwitcher({items,selected,busy,onSelect}:{ite
    {Object.entries({admin:'Beheer',planner:'Planning',coordinator:'Coördinatoren',employee:'Medewerkers'}).map(([role,label])=><optgroup key={role} label={label}>{items.filter(item=>item.role===role).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>)}
   </select>
   <p className="text-sm">Wissel zonder opnieuw in te loggen. Alle testaccounts gebruiken dezelfde fictieve planning.</p>
+  {selected&&<button type="button" className="nvo-button nvo-button--outline" disabled={busy} onClick={()=>{const current=items.find(i=>i.id===selected);if(current)onSelect(current);}}>Testsessie opnieuw starten</button>}
   {busy&&<p role="status">Testaccount wisselen…</p>}
  </section>;
 }
