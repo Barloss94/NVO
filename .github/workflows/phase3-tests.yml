@@ -30,7 +30,7 @@ jobs:
           grep -Ei '^content-range: bytes 0-127/' /tmp/range-headers
           test "$(wc -c </tmp/range-bytes)" -eq 128
           npx playwright test $(find tests -maxdepth 1 -name '*.spec.mjs' ! -name 'cms-*' ! -name 'portal-*' | sort) --reporter=list --workers=1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: phase3-test-results
@@ -57,7 +57,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/NVO/ >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:4321/NVO/ >/dev/null
           npx playwright test tests/cms- tests/portal- --reporter=list --workers=1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: phase3-demo-test-results

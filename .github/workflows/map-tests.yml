@@ -30,7 +30,7 @@ jobs:
           test "$(wc -c </tmp/map-header)" -eq 127
           grep -E '^HTTP/[^ ]+ 206' /tmp/range-headers
           npx playwright test tests/map.spec.mjs --reporter=list
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: map-test-results

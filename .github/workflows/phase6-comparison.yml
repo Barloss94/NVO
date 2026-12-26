@@ -30,7 +30,7 @@ jobs:
           node scripts/phase6-scenarios.mjs || status=1
           node scripts/phase6-performance.mjs || status=1
           exit $status
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: phase6-comparison

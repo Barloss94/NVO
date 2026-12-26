@@ -38,14 +38,14 @@ jobs:
         run: |
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-phase7-preview.log 2>&1 &
           node scripts/phase7-smoke.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: phase7-verification
           path: |
             phase7-report.json
             security-report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: phase7-verified-demo
           path: dist/
