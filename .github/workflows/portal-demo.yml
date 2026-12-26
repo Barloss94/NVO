@@ -33,7 +33,7 @@ jobs:
           NVO_PAGES_DEMO=true npm run preview -- --host 127.0.0.1 > /tmp/nvo-portal-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/NVO/medewerkersportaal/ >/dev/null && break; sleep 1; done
           npx playwright test tests/portal-profile.spec.mjs tests/portal-profile-details.spec.mjs tests/portal-profile-security.spec.mjs --reporter=list --workers=1 --trace=retain-on-failure
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() && github.ref == 'refs/heads/feature/personnel-planning-a'
         with:
           name: portal-profile-browser-failure
@@ -49,7 +49,7 @@ jobs:
         run: |
           node scripts/package-portal-edge.mjs "$RUNNER_TEMP/nvo-portal-candidate/active"
           node scripts/package-portal-edge.mjs "$RUNNER_TEMP/nvo-portal-candidate/maintenance" --maintenance
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.ref == 'refs/heads/feature/personnel-planning-a'
         with:
           name: portal-edge-candidate-${{ github.sha }}
