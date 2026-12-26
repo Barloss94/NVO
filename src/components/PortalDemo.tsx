@@ -27,10 +27,10 @@ export default function PortalDemo(){
   const headers=new Headers(opts.headers);
   if(mode==='scoped'){
    if(!identity)throw Error('Kies een testaccount.');
-   if(path==='notifications'){
+   if(path==='notifications'||path==='profile'){
     // Silent reads must not renew the identity or extend the parent session.
     const current=client.current();
-    if(!current||current.id!==identity.id||current.expiresAt<=Date.now())throw Error('Vernieuw de planning om meldingen opnieuw op te vragen.');
+    if(!current||current.id!==identity.id||current.expiresAt<=Date.now())throw Error('Vernieuw de planning om het portaal opnieuw op te vragen.');
     headers.set('X-NVO-Demo-Identity',current.token);
    }else headers.set('X-NVO-Demo-Identity',await client.token(identity.id));
   }

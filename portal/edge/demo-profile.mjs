@@ -1,9 +1,10 @@
+import {detailsEnabled,detailsOperations,detailsView,detailsOperation} from './demo-profile-details.mjs';
 import {dashboardEnabled} from './demo-dashboard.mjs';
 import {registeredDemoIdentity} from './demo-identities.mjs';
 import {initialPlanning,attendanceFor,employees} from '../../src/lib/portal/planning.mjs';
 import {shiftInterval} from '../../src/lib/portal/work-hours.mjs';
 export const profileEnabled=env=>dashboardEnabled(env)&&env.NVO_PORTAL_PROFILE_TEST==='true';
-export const profileOperations=['profile','profile-save','emergency-reveal','emergency-close'];
+export const profileOperations=['profile','profile-save','emergency-reveal','emergency-close',...detailsOperations];
 const empty=()=>({profiles:{},audit:[],closures:[]});
 const blank=()=>({name:'',phone:'',relation:'',planner:false,coordinator:false});
 const admin=i=>i.id==='admin'&&i.role==='admin',planner=i=>i.id==='planner'&&i.role==='planner';
@@ -57,16 +58,21 @@ export async function profileOperation({db,env,user,identity,operation,input,now
  const planning=plan?.state??initialPlanning(),planVersion=plan?.version??null;
  const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
  const roster=registry.map(r=>registeredDemoIdentity(env,r)).filter(Boolean);
- const current=()=>view(data,version,planning,identity,roster,now,planVersion);
+ const output=v=>({...view(data,v,planning,identity,roster,now,planVersion),...(detailsEnabled(env)?{details:detailsView(data,planning,identity,roster,now)}:{})});
+ const current=()=>output(version);
  const commit=async(requirePlan=false)=>await db('rpc/nvo_portal_demo_profile_cas',{method:'POST',body:JSON.stringify({p_user_id:user,p_version:version,p_plan_version:requirePlan?planVersion:null,p_state:data})})===true;
  if(operation==='profile')return current();
+ if(detailsOperations.includes(operation)){
+  if(!detailsEnabled(env))return result(404,'Profielgegevens niet beschikbaar.');
+  return detailsOperation({data,identity,operation,input,now,version,commit,view:()=>output(version+1),db,user,roster});
+ }
  if(operation==='profile-save'){
   if(!staff(identity)||!own(input,'version,contact'))return result(403,'Geen bevoegdheid.');
   if(input.version!==version)return result(409,'Gegevens gewijzigd. Vernieuw eerst.');
   const contact=validatedContact(input.contact);if(!contact)return result(400,'Vul een geldige fictieve naam en telefoon in, of verwijder alle gegevens.');
   data.profiles[identity.id]=contact;
   if(!await commit())return result(409,'Gegevens gewijzigd. Vernieuw eerst.');
-  return view(data,version+1,planning,identity,roster,now,planVersion);
+  return output(version+1);
  }
  if(operation==='emergency-reveal'){
   if(!own(input,'target,shift,confirmed')||input.confirmed!==true)return result(400,'Bevestig de noodsituatie.');
@@ -93,7 +99,7 @@ export async function profileOperation({db,env,user,identity,operation,input,now
   }
   data.closures.push({shift:shift.id,actor:identity.id,at:now.toISOString()});
   if(!await commit(true))return result(409,'Gegevens of planning gewijzigd. Vernieuw eerst.');
-  return view(data,version+1,planning,identity,roster,now,planVersion);
+  return output(version+1);
  }
  return result(404,'Niet gevonden.');
 }

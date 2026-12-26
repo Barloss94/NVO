@@ -2,7 +2,7 @@ import {dashboardOptions,defaultDashboardPreferences,validateDashboardPreference
 import {notificationsEnabled} from '../../src/lib/portal/notifications.mjs';
 import {registeredDemoIdentity} from './demo-identities.mjs';
 // Completely fictional month/day fixtures; no birth year or real personnel records.
-const birthdayFixtures=Object.freeze({m1:'01-15',m2:'02-04',m3:'03-18',m4:'05-09',m5:'07-21',m6:'09-13',m7:'11-07',m8:'12-27'});
+import {birthdayFixtures,birthdayFor,detailsEnabled} from './demo-profile-details.mjs';
 const table='nvo_portal_demo_dashboard';
 export const dashboardEnabled=env=>notificationsEnabled(env)&&env.NVO_PORTAL_DASHBOARD_TEST==='true';
 const scoped=(user,identity)=>table+'?user_id=eq.'+encodeURIComponent(user)+'&identity_id=eq.'+encodeURIComponent(identity.id);
@@ -31,13 +31,15 @@ export async function dashboardOperation({db,env,user,identity,operation,input,n
   }
   row=record;
  }
- let birthdays=[];
+ let birthdays=[],source=null;
+ if(options.birthday&&detailsEnabled(env)){const [row]=await db('nvo_portal_demo_profile?user_id=eq.'+encodeURIComponent(user)+'&select=state');source=row?.state??{};}
+ const birthday=i=>source?birthdayFor(source,i):birthdayFixtures[i.employeeId];
  if(options.birthday){
   const consent=await db(table+'?user_id=eq.'+encodeURIComponent(user)+'&birthday_opt_in=eq.true&select=identity_id');
   const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
   const ids=new Set(consent.map(r=>r.identity_id));
   const today=dayAt(now);
-  birthdays=registry.map(r=>registeredDemoIdentity(env,r)).filter(i=>i?.employeeId&&ids.has(i.id)&&birthdayFixtures[i.employeeId]).map(i=>({name:i.label,date:birthdayFixtures[i.employeeId]})).sort((a,b)=>Number(a.date<today)-Number(b.date<today)||a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
+  birthdays=registry.map(r=>registeredDemoIdentity(env,r)).filter(i=>i?.employeeId&&ids.has(i.id)&&birthday(i)).map(i=>({name:i.label,date:birthday(i)})).sort((a,b)=>Number(a.date<today)-Number(b.date<today)||a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
  }
- return {status:200,version:row?.version??0,preferences:readPrefs(row,identity),options,birthdays,ownBirthday:options.birthday?birthdayFixtures[identity.employeeId]:null};
+ return {status:200,version:row?.version??0,preferences:readPrefs(row,identity),options,birthdays,ownBirthday:options.birthday?birthday(identity):null};
 }

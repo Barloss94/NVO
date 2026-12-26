@@ -1,3 +1,4 @@
+import PersonalDetails,{type Details} from './PersonalDetails';
 import {useEffect,useRef,useState} from 'react';
 import {ShieldAlert,Phone} from 'lucide-react';
 import type {DemoIdentity} from './DemoIdentitySwitcher';
@@ -7,7 +8,7 @@ type Target={identity:string;name:string;shift:string|null};
 type Account={reason:string;contacted:string;action:string;details:string;at?:string};
 type Audit={id:string;actor:string;target:string;shift:string|null;at:string;own:boolean;requiresAccount:boolean;received?:boolean;account?:Account|null};
 type Duty={id:string;date:string;start:string;end:string;project:string;closedAt:string|null;canClose:boolean;pending:Audit[]};
-type Model={version:number;profile:Contact|null;targets:Target[];audit:Audit[];duties:Duty[]};
+type Model={version:number;profile:Contact|null;targets:Target[];audit:Audit[];duties:Duty[];details?:Details};
 type Reveal={id:string;name:string;phone:string;relation:string;expiresAt:string;target:Target};
 const field='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text-nvo-navy',btn='nvo-button nvo-button--outline',primary='nvo-button nvo-button--primary';
 const blank:Contact={name:'',phone:'',relation:'',planner:false,coordinator:false};
@@ -26,7 +27,7 @@ function Closure({duty,busy,submit}:{duty:Duty;busy:boolean;submit:(shift:string
  <button type="submit" className={primary} disabled={busy||!duty.canClose}>Dienstadministratie definitief afsluiten</button></form>}
  </section>;
 }
-export default function EmergencyProfile({call,identity,profile,planning,shift,revision}:{call:Call;identity:DemoIdentity;profile:boolean;planning:boolean;shift?:string;revision:number}){
+export default function EmergencyProfile({call,identity,profile,planning,shift,revision,onDashboard,onProfile}:{call:Call;identity:DemoIdentity;profile:boolean;planning:boolean;shift?:string;revision:number;onDashboard:()=>void;onProfile:()=>void}){
  const [model,setModel]=useState<Model|null>(null),[contact,setContact]=useState<Contact>(blank),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reveal,setReveal]=useState<Reveal|null>(null);
  const generation=useRef(0),context=useRef(0),dirty=useRef(false),mounted=useRef(true);
  const load=async()=>{const token=++generation.current;try{const next=await call('profile') as Model;if(!mounted.current||token!==generation.current)return;setModel(next);if(!dirty.current&&next.profile)setContact(next.profile);setReveal(old=>old&&!next.targets.some(t=>t.identity===old.target.identity&&t.shift===old.target.shift)?null:old);}catch(e){if(mounted.current&&token===generation.current){setError((e as Error).message);setReveal(null);setModel(null);}}};
@@ -45,7 +46,9 @@ export default function EmergencyProfile({call,identity,profile,planning,shift,r
  {error&&<p role="alert" className="nvo-card">{error} <button type="button" className={btn} onClick={()=>void load()}>Profiel vernieuwen</button></p>}
  {notice&&<p role="status">{notice}</p>}
  {relevantAudit.length>0&&<details className="nvo-card" open><summary className="font-bold">Noodcontactmeldingen ({relevantAudit.length})</summary><div className="grid gap-2 mt-2">{relevantAudit.map(a=><article key={a.id} className="border rounded-lg p-3"><p>{stamp(a.at)} · {a.actor} raadpleegde het noodcontact van {a.target}.</p>{identity.id==='admin'&&a.shift&&<p>{a.account?<><strong>Verantwoording:</strong> {a.account.reason} · Contact: {a.account.contacted==='yes'?'ja':'nee'} · Actie: {a.account.action}{a.account.details?' · '+a.account.details:''}</>: 'Verantwoording dienstafsluiting nog niet ontvangen.'}</p>}</article>)}</div></details>}
+ {!profile&&model?.details?.canReview&&model.details.requests.some(r=>r.status==='pending')&&<section className="nvo-card grid gap-2"><p role="status" className="font-semibold">{model.details.requests.filter(r=>r.status==='pending').length} openstaande profielwijziging(en)</p><button type="button" className={btn} onClick={onProfile}>Profielwijzigingen beoordelen</button></section>}
  {profile&&<section aria-label="Mijn profiel" className="nvo-card grid gap-4"><h2 className="text-xl">Mijn profiel</h2><p>{identity.label} · {identity.role==='admin'?'Management (hoofdbeheerder)':identity.role==='planner'?'Planner':identity.role==='coordinator'?'Coördinator':'Verkeersregelaar'}</p>
+ {model?.details&&<PersonalDetails details={model.details} version={model.version} busy={busy} submit={(op,body,success)=>run(op,body,next=>{setModel(next);success(next);})} onDashboard={onDashboard}/>}
  {!model?<p>Profiel wordt geladen…</p>:model.profile&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();save(contact);}}><h3 className="font-bold">Noodcontact (vrijwillig)</h3><p>Gebruik in deze test uitsluitend fictieve gegevens. Management heeft automatisch toegang bij registratie.</p>
  <label>Naam noodcontact<input maxLength={100} className={field} value={contact.name} onChange={e=>change({name:e.target.value})}/></label>
  <label>Telefoonnummer noodcontact<input type="tel" maxLength={32} className={field} value={contact.phone} onChange={e=>change({phone:e.target.value})}/></label>
