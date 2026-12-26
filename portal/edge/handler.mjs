@@ -1,3 +1,4 @@
+import {dashboardEnabled,dashboardOperation} from './demo-dashboard.mjs';
 import {makeDemoPush} from './demo-push.mjs';
 import {notificationsEnabled,NOTIFICATIONS_VERSION,normalizeNotifications,notifyPlanningTransition,notificationView,markNotificationsRead} from '../../src/lib/portal/notifications.mjs';
 import {demoPlanningView} from './demo-planning-view.mjs';
@@ -97,6 +98,13 @@ export function makeHandler(env,fetcher=fetch,push){
    }
    const identity=scoped?await verifyDemoIdentity(env,digest,req.headers.get('x-nvo-demo-identity'),+now):null;
    if(scoped&&(!identity||!await identityEnabled(identity.id)))return json(403,{error:'Selecteer een geldige testidentiteit.'});
+   if(operation==='dashboard'||operation==='dashboard-save'){
+    if(!scoped||!dashboardEnabled(env))return json(404,{error:'Dashboard niet beschikbaar.'});
+    let input;
+    if(operation==='dashboard-save'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,4096)));}catch{return json(400,{error:'Ongeldige dashboardwijziging.'});}}
+    const result=await dashboardOperation({db,env,user,identity,operation,input,now});
+    return json(result.status,result);
+   }
    if(['push-key','push-status','push-subscribe','push-unsubscribe','push-test'].includes(operation)){
     if(!scoped)return json(404,{error:'Niet gevonden.'});
     let input={};if(operation!=='push-key'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,4096)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
@@ -133,7 +141,7 @@ export function makeHandler(env,fetcher=fetch,push){
     if(state.workforce?.notificationsVersion&&!noticeEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(noticeEnabled){state.workforce.notificationsVersion=NOTIFICATIONS_VERSION;normalizeNotifications(state,now);}
     const visible=s=>scoped?demoPlanningView(s,identity,now):s;
-    if(operation==='planning')return json(200,{version,state:visible(state)});
+    if(operation==='planning')return json(200,{version,state:visible(state),...(dashboardEnabled(env)?{dashboardEnabled:true}:{})});
     if(operation==='notifications'){
      const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-notices:'+user,p_limit:20,p_seconds:60})});
      if(allowed!==true)return json(429,{error:'Meldingen tijdelijk niet bijgewerkt.'});
@@ -190,7 +198,7 @@ export function makeHandler(env,fetcher=fetch,push){
      const withoutInbox=value=>{const copy=structuredClone(value);if(copy?.workforce){delete copy.workforce.notices;delete copy.workforce.notificationsVersion;}return JSON.stringify(copy);};
      return json(200,{previousVersion:version,version:version+1,notices:notificationView(next,identity),planningChanged:withoutInbox(row?.state)!==withoutInbox(next)});
     }
-    return json(200,{version:version+1,state:visible(next)});
+    return json(200,{version:version+1,state:visible(next),...(dashboardEnabled(env)?{dashboardEnabled:true}:{})});
    }
    if(scoped&&identity.role!=='admin')return json(403,{error:'Geen toegang tot proefuploads.'});
    const fields='id,created_at,route,plan,post,name,bytes,context,scan_status,reviewed';

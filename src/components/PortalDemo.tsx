@@ -1,3 +1,5 @@
+import './portal-dashboard.css';
+import type {PortalTheme} from './PersonalDashboard';
 import {useEffect,useMemo,useState} from 'react';
 import PortalPlanning from './PortalPlanning';
 import DemoIdentitySwitcher,{type DemoIdentity} from './DemoIdentitySwitcher';
@@ -11,6 +13,7 @@ const api='https://vihbxfezjfzjlklwpdtl.supabase.co/functions/v1/nvo-portal-demo
 const labels:Record<string,string>={'vast-01':'Vaste post 01','vast-03':'Vaste post 03',meerdere:'Meerdere posten (01 en 03)',flex:'Flex – alle posten','flex-noord':'Beperkte flex – noord','niet-ingepland':'Niet ingepland'};
 const status:Record<string,string>={waiting:'In quarantaine · wacht op scanner',clean:'Malwarescan schoon · vrijgave nog niet ingeschakeld',blocked:'Geblokkeerd',error:'Scan niet beschikbaar · in quarantaine'};
 export default function PortalDemo(){
+ const [theme,setTheme]=useState<PortalTheme|null>(null);
  const [section,setSection]=useState<'documents'|'planning'>('planning');
  const [token,setToken]=useState(''),[authorized,setAuthorized]=useState(false),[checking,setChecking]=useState(true),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [route,setRoute]=useState<Route>('dienst'),[plan,setPlan]=useState('flex'),[post,setPost]=useState('01'),[items,setItems]=useState<Item[]>([]),[query,setQuery]=useState(''),[selected,setSelected]=useState(''),[file,setFile]=useState<File|null>(null),[consent,setConsent]=useState(false),[notice,setNotice]=useState(''),[scanner,setScanner]=useState(false);
@@ -36,7 +39,7 @@ export default function PortalDemo(){
  const load=async(t:string)=>{const d=await scopedCall('list');if(getCmsToken('demo')===t){setItems(d.items||[]);setScanner(d.scanner===true);}};
  useEffect(()=>{
   let active=true;let serial=0;
-  const sync=async()=>{const t=getCmsToken('demo'),seq=++serial;setToken(t);setAuthorized(false);setItems([]);setFile(null);setSelected('');setConsent(false);setChecking(Boolean(t));
+  const sync=async()=>{const t=getCmsToken('demo'),seq=++serial;setToken(t);setAuthorized(false);setTheme(null);setItems([]);setFile(null);setSelected('');setConsent(false);setChecking(Boolean(t));
    if(!t)return;
    try{const r=await cmsSessionRequest('demo','session-status',t,{method:'POST'});const d=await r.json();if(!active||seq!==serial||getCmsToken('demo')!==t)return;if(!r.ok||d.role!=='demo-admin'){if(r.status===401||r.status===403)setCmsToken('demo','');throw Error('Geen toegang tot het oefenportaal.');}setAuthorized(true);}
    catch(e){if(active&&seq===serial)setError(String((e as Error).message));}finally{if(active&&seq===serial)setChecking(false);}
@@ -63,7 +66,7 @@ export default function PortalDemo(){
  const selectIdentity=async(next:DemoIdentity)=>{
   if(switching||busy||next.id===identity?.id)return;
   setSwitching(true);setError('');
-  try{await client.select(next.id);if(getCmsToken('demo')!==token)return;setIdentity(next);setSection('planning');setItems([]);setFile(null);setConsent(false);setSelected('');setNotice('');}
+  try{await client.select(next.id);if(getCmsToken('demo')!==token)return;setIdentity(next);setTheme(null);setSection('planning');setItems([]);setFile(null);setConsent(false);setSelected('');setNotice('');}
   catch(e){setError((e as Error).message);}
   finally{setSwitching(false);}
  };
@@ -83,14 +86,14 @@ export default function PortalDemo(){
  };
  if(checking)return <p className="p-8" role="status">Beveiligde sessie controleren…</p>;
  if(!authorized)return <section className="nvo-card mx-auto max-w-lg my-10 grid gap-4"><h1 className="text-3xl">Medewerkersportaal</h1><p>Log in met het bestaande NVO-testaccount. U kunt daarna ook naar Websitebeheer zonder opnieuw in te loggen.</p><form className="grid gap-3" onSubmit={e=>{e.preventDefault();void login();}}><p className="font-semibold">info@nvo.academy</p><label>Wachtwoord<input className="block w-full border rounded p-3" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="nvo-button nvo-button--primary" disabled={busy}>Inloggen</button></form><p role="status">{error}</p></section>;
- return <div className="nvo-container py-8 grid gap-6"><div className="flex flex-wrap justify-between items-center gap-3"><div><h1 className="text-3xl">Medewerkersportaal</h1><p>Oefenomgeving{identity?' · '+identity.label:''}</p></div><a className="nvo-button nvo-button--outline" href={import.meta.env.BASE_URL.replace(/\/$/,'')+'/beheer/'}>Websitebeheer</a></div>
+ return <div className={"nvo-container py-8 grid gap-6"+(theme?" nvo-portal-theme":"")} data-theme={theme??undefined}><div className="flex flex-wrap justify-between items-center gap-3"><div><h1 className="text-3xl">Medewerkersportaal</h1><p>Oefenomgeving{identity?' · '+identity.label:''}</p></div><a className="nvo-button nvo-button--outline" href={import.meta.env.BASE_URL.replace(/\/$/,'')+'/beheer/'}>Websitebeheer</a></div>
  <div className="rounded-xl border border-nvo-teal p-4"><strong>Uitsluitend fictieve gegevens</strong><p>De inzet en medewerker hieronder zijn een simulatie. {scanner?'Scanner ingesteld; bestanden blijven afgeschermd.':'Geen VPS aangesloten: echte uploads blijven privé in quarantaine en zijn niet te openen.'} Gebruik bij voorkeur het ingebouwde oefenbestand.</p></div>
 
  {mode==='loading'||mode==='error'?<section className="nvo-card"><p role="status">{mode==='loading'?'Testaccounts laden…':error}</p>{mode==='error'&&<button className="nvo-button nvo-button--outline" onClick={()=>setRetry(r=>r+1)}>Opnieuw proberen</button>}</section>:<>
  {mode==='scoped'&&<DemoIdentitySwitcher items={identities} selected={identity?.id??''} busy={switching||busy} onSelect={next=>void selectIdentity(next)}/>}
  {mode==='scoped'&&error&&<p role="alert">{error}</p>}
  <div className="flex flex-wrap gap-2"><button type="button" aria-pressed={section==='planning'} className={'nvo-button '+(section==='planning'?'nvo-button--primary':'nvo-button--outline')} onClick={()=>setSection('planning')}>Planning</button>{(mode==='legacy'||identity?.role==='admin')&&<button type="button" aria-pressed={section==='documents'} className={'nvo-button '+(section==='documents'?'nvo-button--primary':'nvo-button--outline')} onClick={()=>setSection('documents')}>Documenten en proefuploads</button>}</div>
- {switching?<p role="status">Testaccount wisselen…</p>:section==='planning'?<PortalPlanning key={identity?.id??'legacy'} identity={identity??undefined} call={scopedCall}/>:<><p className="text-sm">Vaste oefenscenario’s voor documentroutes en veilige uploads. Bij Planning vindt u de dynamische project- en postinstructies.</p>
+ {switching?<p role="status">Testaccount wisselen…</p>:section==='planning'?<PortalPlanning key={identity?.id??'legacy'} identity={identity??undefined} call={scopedCall} onTheme={setTheme}/>:<><p className="text-sm">Vaste oefenscenario’s voor documentroutes en veilige uploads. Bij Planning vindt u de dynamische project- en postinstructies.</p>
  <div className="grid gap-5 md:grid-cols-[235px_minmax(0,1fr)]"><aside className="nvo-card self-start"><h2 className="text-xl mb-3">Documenten</h2><nav aria-label="Portaalmenu" className="grid gap-2">{(Object.keys(routes) as Route[]).map(r=><button type="button" key={r} aria-current={r===route?'page':undefined} onClick={()=>changeRoute(r)} className={'text-left rounded-lg px-3 py-2 '+(r===route?'bg-nvo-navy text-white':'border border-nvo-steel')}>{routes[r].label}</button>)}</nav></aside>
  <div className="grid gap-5 min-w-0"><section className="nvo-card grid gap-4"><div className="flex gap-2 items-center"><CalendarDays size={23}/><h2 className="text-xl">Oefeninzet</h2></div><p>Oefenmedewerker 01 · Festival Haarlem · 12:00–22:00</p><label htmlFor="portal-plan">Inzet</label><select id="portal-plan" className="block w-full border rounded p-3" value={plan} onChange={e=>{const p=e.target.value;setPlan(p);setPost(allowedPosts(p)[0]?.id||'');setSelected('');setNotice('');}}>{plans.map(p=><option key={p} value={p}>{labels[p]}</option>)}</select></section>
  <section className="nvo-card grid gap-3"><div className="flex gap-2 items-center"><FolderOpen size={23}/><h2 className="text-xl">{routes[route].label}</h2></div><label>Document zoeken<input className="block w-full border rounded p-3" value={query} onChange={e=>setQuery(e.target.value)}/></label>{docs.length===0&&<p>Geen voorbeelddocumenten beschikbaar via deze route.</p>}{docs.map(d=><button className="border rounded-lg text-left p-3 flex items-center gap-3" key={d.id} type="button" onClick={()=>setSelected(d.id)}><FileText size={22} className="shrink-0"/><span>{d.name}<small className="block">Voorbeelddocument · {d.scope}</small></span></button>)}{doc&&<div className="rounded-lg border border-nvo-teal p-3"><strong>{doc.name}</strong><p>Dit is een fictieve documentverwijzing om de toegangsroute te demonstreren. Geen echte instructie of personeelsdocument.</p><button className="underline" onClick={()=>setSelected('')}>Sluiten</button></div>}</section>

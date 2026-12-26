@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {demoReleaseEnvironment} from './demo-release-config.mjs';
 import {notificationFlags,notificationsEnabled} from '../../src/lib/portal/notifications.mjs';
+import {dashboardEnabled} from './demo-dashboard.mjs';
 import {demoIdentitiesEnabled} from './demo-identities.mjs';
 import {makeHandler} from './handler.mjs';
 import {packagePortalEdge} from '../../scripts/package-portal-edge.mjs';
@@ -10,10 +11,10 @@ const request=op=>new Request('https://api.invalid/'+op,{method:'POST',headers:{
 test('approved server-only preset is reversible by every explicit flag and all production kill switches',async()=>{
  const runtime={SUPABASE_URL:'https://db.invalid',NVO_PORTAL_SCAN_MODE:'scanner'};
  const active=demoReleaseEnvironment(runtime);
- assert.equal(active.SUPABASE_URL,runtime.SUPABASE_URL);assert.equal(active.NVO_PORTAL_SCAN_MODE,'scanner');assert.ok(notificationsEnabled(active));assert.ok(demoIdentitiesEnabled(active));
+ assert.equal(active.SUPABASE_URL,runtime.SUPABASE_URL);assert.equal(active.NVO_PORTAL_SCAN_MODE,'scanner');assert.ok(notificationsEnabled(active));assert.ok(demoIdentitiesEnabled(active));assert.ok(dashboardEnabled(active));assert.equal(dashboardEnabled(demoReleaseEnvironment({...runtime,NVO_PORTAL_DASHBOARD_TEST:'false'})),false);
  for(const flag of notificationFlags)assert.equal(notificationsEnabled(demoReleaseEnvironment({...runtime,[flag]:'false'})),false,flag);
  for(const flag of ['NVO_CMS_ENABLED','NVO_CMS_TEST_DISABLED','NVO_PORTAL_DEMO_DISABLED']){
-  const closed=demoReleaseEnvironment({...runtime,[flag]:'true'});assert.equal(demoIdentitiesEnabled(closed),false);assert.equal(notificationsEnabled(closed),false);
+  const closed=demoReleaseEnvironment({...runtime,[flag]:'true'});assert.equal(demoIdentitiesEnabled(closed),false);assert.equal(notificationsEnabled(closed),false);assert.equal(dashboardEnabled(closed),false);
   assert.equal((await makeHandler(closed,noNetwork)(request('planning'))).status,503);
   assert.equal((await makeHandler(closed,noNetwork)(request('reminder-job'))).status,403);
  }

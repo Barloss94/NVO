@@ -1,0 +1,12 @@
+/* Only the authenticated demonstration island receives these variables. */
+.nvo-portal-theme { --portal-bg:#f4f7f9; --portal-fg:#142b3d; --portal-card:#fff; --portal-control:#f4f7f9; --portal-border:#aab8c2; background:var(--portal-bg);color:var(--portal-fg);border-radius:1rem;color-scheme:light; }
+.nvo-portal-theme[data-theme=dark] { --portal-bg:#111f2b; --portal-fg:#edf4f7; --portal-card:#1c3140; --portal-control:#253b49; --portal-border:#69818f;color-scheme:dark; }
+@media(prefers-color-scheme:dark){.nvo-portal-theme[data-theme=system]{--portal-bg:#111f2b;--portal-fg:#edf4f7;--portal-card:#1c3140;--portal-control:#253b49;--portal-border:#69818f;color-scheme:dark;}}
+.nvo-portal-theme .nvo-card{background:var(--portal-card);color:var(--portal-fg);border-color:var(--portal-border);}
+.nvo-portal-theme :is(input,textarea,select):not([type=checkbox]){background:var(--portal-control);color:var(--portal-fg);border-color:var(--portal-border);}
+.nvo-portal-theme :is(input,textarea,select):focus{background:var(--portal-control);color:var(--portal-fg);}
+.nvo-portal-theme :is(.bg-white,.bg-nvo-ice){background:var(--portal-card);color:var(--portal-fg);}
+.nvo-portal-theme .text-nvo-navy:not(.nvo-button--primary){color:var(--portal-fg);}
+.nvo-portal-theme :is(.border,.border-nvo-steel){border-color:var(--portal-border);}
+.nvo-portal-theme .nvo-button--primary{color:#142b3d;}
+.nvo-portal-theme button:disabled{opacity:.55;}

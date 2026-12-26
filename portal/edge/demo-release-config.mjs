@@ -3,6 +3,6 @@
 // maintenance package. No production service imports this preset.
 import {notificationFlags} from '../../src/lib/portal/notifications.mjs';
 export function demoReleaseEnvironment(runtime,maintenance=false){
- const flags=Object.fromEntries(notificationFlags.map(flag=>[flag,'true']));
+ const flags={...Object.fromEntries(notificationFlags.map(flag=>[flag,'true'])),NVO_PORTAL_DASHBOARD_TEST:'true'};
  return {...flags,...runtime,...(maintenance?{NVO_PORTAL_DEMO_DISABLED:'true'}:{})};
 }
