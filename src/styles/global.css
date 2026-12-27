@@ -34,10 +34,8 @@ html{scroll-padding-top:110px}.nvo-hero{padding-top:100px;position:relative}.nvo
 [hidden]{display:none!important}
 @keyframes nvo-out{to{opacity:0;transform:scale(.995)}}@keyframes nvo-in{from{opacity:0;transform:scale(1.005)}}
 ::view-transition-old(root){animation:160ms ease both nvo-out}::view-transition-new(root){animation:220ms ease both nvo-in}
-html[data-motion="reduce"] *,html[data-motion="reduce"] *::before,html[data-motion="reduce"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-html[data-motion="reduce"]::view-transition-old(root),html[data-motion="reduce"]::view-transition-new(root){animation:none!important}
 @media(prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none!important}}
-@media(hover:hover) and (prefers-reduced-motion:no-preference){html:not([data-motion="reduce"]) .nvo-photo-sector{transition:transform .25s ease}html:not([data-motion="reduce"]) .nvo-photo-sector:hover{transform:translateY(-3px)}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){html .nvo-photo-sector{transition:transform .25s ease}html .nvo-photo-sector:hover{transform:translateY(-3px)}}
 
 /* Allow grid and flex cards to shrink below intrinsic image widths. */
 .nvo-card{min-width:0;max-width:100%;overflow-wrap:anywhere}.nvo-card figure{min-width:0;max-width:100%;margin:0}.nvo-card img{max-width:100%;height:auto}.nvo-card img.aspect-video{aspect-ratio:16/9;object-fit:cover}
