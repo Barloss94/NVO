@@ -44,6 +44,6 @@ export async function dashboardOperation({db,env,user,identity,operation,input,n
   birthdays=registry.map(r=>registeredDemoIdentity(env,r)).filter(i=>i?.employeeId&&ids.has(i.id)&&birthday(i)).map(i=>({name:organizationEnabled(env)?staffName(source,i):i.label,date:birthday(i)})).sort((a,b)=>Number(a.date<today)-Number(b.date<today)||a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
  }
  let organization;
- if(organizationEnabled(env)){const [plan]=await db('nvo_portal_demo_planning?user_id=eq.'+encodeURIComponent(user)+'&select=state');organization=organizationActions(source??{},plan?.state??initialPlanning(),identity,now);}
+ if(organizationEnabled(env)){const [plan]=await db('nvo_portal_demo_planning?user_id=eq.'+encodeURIComponent(user)+'&select=state');const seed=initialPlanning();seed.shifts[0].coordinator='m7';organization=organizationActions(source??{},plan?.state??seed,identity,now);}
  return {status:200,...(organization?{organization}:{}),version:row?.version??0,preferences:readPrefs(row,identity),options,birthdays,ownBirthday:options.birthday?birthday(identity):null};
 }

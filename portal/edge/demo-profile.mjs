@@ -56,7 +56,8 @@ export async function profileOperation({db,env,user,identity,operation,input,now
  const path='nvo_portal_demo_profile?user_id=eq.'+encodeURIComponent(user);
  const [row]=await db(path+'&select=version,state'),version=row?.version??0,data=structuredClone(row?.state??empty());
  const [plan]=await db('nvo_portal_demo_planning?user_id=eq.'+encodeURIComponent(user)+'&select=version,state');
- const planning=plan?.state??initialPlanning(),planVersion=plan?.version??null;
+ const seed=initialPlanning();seed.shifts[0].coordinator='m7';
+ const planning=plan?.state??seed,planVersion=plan?.version??null;
  const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
  const roster=registry.map(r=>registeredDemoIdentity(env,r)).filter(Boolean);
  const output=v=>({...view(data,v,planning,identity,roster,now,planVersion),...(detailsEnabled(env)?{details:detailsView(data,planning,identity,roster,now,securityEnabled(env))}:{}),...(securityEnabled(env)?{securityEnabled:true}:{})});

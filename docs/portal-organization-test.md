@@ -41,3 +41,7 @@ operationele certificaatmetadata. Scopecontrole is getest tegen daadwerkelijke
 dienst-/posttoewijzing inclusief intrekking van toegang na verwijderen uit dienst.
 De bestaande mailing/push-inbox is nog niet uitgebreid met deze nieuwe
 personeelsacties.
+Bij dienst-, project- of postspecifieke publicatie en bevestiging is een
+opgeslagen proefplanning vereist. De centrale testfixture gebruikt in alle
+modules dezelfde coördinator. Het aanvullende register is begrensd tot 450 kB
+om ruimte te behouden voor profiel- en noodcontacthistorie.

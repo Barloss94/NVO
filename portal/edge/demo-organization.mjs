@@ -154,7 +154,8 @@ export async function organizationOperation({data,identity:i,operation,input,now
     }else if(action==='publish'){
      if(!manager)return err(403,'Geen bevoegdheid.');
      requireValid(exact(r,'id,number')&&item.status!=='archived'&&item.revisions.at(-1).number===r.number&&item.publishedVersion!==r.number&&scopeValid(item.scope,planning,roster));
-     planBound=['project','shift','post'].includes(item.scope.type)&&planVersion!==null;
+     planBound=['project','shift','post'].includes(item.scope.type);
+     requireValid(!planBound||planVersion!==null,'Sla eerst de bijbehorende proefplanning op.');
      item.publishedVersion=r.number;item.status='published';item.title=item.revisions.at(-1).title;
     }else if(action==='archive'){
      if(!manager)return err(403,'Geen bevoegdheid.');
@@ -164,7 +165,8 @@ export async function organizationOperation({data,identity:i,operation,input,now
      const rev=item.revisions.find(x=>x.number===r.number);
      requireValid(rev.confirmation!=='none'&&rev.confirmation===r.mode&&!item.confirmations.some(c=>c.actor===i.id&&c.number===r.number),'Geen open bevestiging.');
      item.confirmations.push({actor:i.id,number:r.number,mode:r.mode,at});
-     planBound=['project','shift','post'].includes(item.scope.type)&&planVersion!==null;
+     planBound=['project','shift','post'].includes(item.scope.type);
+     requireValid(!planBound||planVersion!==null,'Sla eerst de bijbehorende proefplanning op.');
     }else return err(400,'Ongeldige documentactie.');
    }else{
     const transitions={
@@ -187,7 +189,8 @@ export async function organizationOperation({data,identity:i,operation,input,now
    item.history.push(history(action,action==='publish'||action==='confirm'?{number:r.number}:{}));
   }
   data.organization=state;
-  requireValid(new TextEncoder().encode(JSON.stringify(data)).length<1350000,'Het geïsoleerde testregister is vol.');
+  const bytes=v=>new TextEncoder().encode(JSON.stringify(v)).length;
+  requireValid(bytes(state)<450000&&bytes(data)<1200000,'Het geïsoleerde testregister is vol.');
  }catch(e){return err(400,e.message);}
  if(!await commit(planBound))return err(409,'Gegevens of planning gewijzigd. Vernieuw eerst.');
  return output(version+1);

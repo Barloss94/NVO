@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {makeHandler} from '../edge/handler.mjs';
 import {env,dashboardFixture} from './fixtures/dashboard.mjs';
 const flags={...env,NVO_PORTAL_PROFILE_TEST:'true',NVO_PORTAL_PROFILE_DETAILS_TEST:'true',NVO_PORTAL_PROFILE_SECURITY_TEST:'true',NVO_PORTAL_ORGANIZATION_TEST:'true'};
-async function fixture(){
- const f=dashboardFixture(),h=makeHandler(flags,f.fetcher),parent='a'.repeat(64),foreignParent='b'.repeat(64);
+async function fixture(noPlan=false){
+ const f=dashboardFixture(),h=makeHandler(flags,noPlan?(url,opts)=>new URL(url).pathname.endsWith('/nvo_portal_demo_planning')?Response.json([]):f.fetcher(url,opts):f.fetcher),parent='a'.repeat(64),foreignParent='b'.repeat(64);
  const call=(op,body,identity,token=parent,handler=h)=>handler(new Request('https://api.invalid/'+op,{method:'POST',headers:{origin:'https://barloss94.github.io','x-nvo-test-session':token,...(identity?{'x-nvo-demo-identity':identity}:{})},...(body?{body:JSON.stringify(body)}:{})}));
  const as=async(id,p)=>{const r=await call('demo-identity-switch',{id},null,p);assert.equal(r.status,200);return (await r.json()).token;};
  const admin=await as('admin'),planner=await as('planner'),one=await as('employee-1'),two=await as('employee-2'),co=await as('coordinator-1'),foreign=await as('employee-1',foreignParent);
@@ -95,4 +95,13 @@ test('service document scope follows actual effective assigned posts; dashboard 
  f.planning.assignments=f.planning.assignments.filter(a=>a.employee!=='m1');
  assert.deepEqual(await ids(one),[]);assert.deepEqual(await dashboard(one),{});
  await mutate('confirm',{id:shift,number:1,mode:'read',accepted:true},one,404);
+});
+
+test('scoped documents cannot be published with only an unsaved fixture',async()=>{
+ const {mutate,get,admin,one}=await fixture(true);
+ const d=await mutate('create',{kind:'document',title:'Proef',category:'instruction',scope:{type:'shift',id:'s1'},text:'Test',confirmation:'read'});
+ const id=d.records[0].id;
+ await mutate('publish',{id,number:1},admin,400);
+ assert.deepEqual((await get(one)).records,[]);
+ assert.equal((await get(admin)).records[0].status,'draft');
 });
