@@ -82,3 +82,17 @@ test('canonical directory uses approved profile names without including private 
  assert(!e.state.staffDirectory.some(p=>p.id==='m1'));
  for(const i of [one,two,co])assert.deepEqual((await get(i)).roster,[]);
 });
+test('service document scope follows actual effective assigned posts; dashboard counts only permitted items',async()=>{
+ const {f,call,get,mutate,admin,planner,one,two,co}=await fixture();
+ const create=async(scope)=>{const d=await mutate('create',{kind:'document',title:'Postinstructie',category:'instruction',scope,text:'Fictieve tekst',confirmation:'read'});const id=d.records.at(-1).id;await mutate('publish',{id,number:1});return id;};
+ const post=await create({type:'post',id:'s1:post1'}),shift=await create({type:'shift',id:'s1'});
+ const ids=async i=>(await get(i)).records.map(r=>r.id);
+ assert.deepEqual(await ids(one),[post,shift]);assert.deepEqual(await ids(two),[shift]);assert.deepEqual(await ids(co),[post,shift]);assert.deepEqual(await ids(planner),[post,shift]);
+ const dashboard=async i=>(await (await call('dashboard',null,i)).json()).organization;
+ assert.deepEqual(await dashboard(one),{document:2});assert.deepEqual(await dashboard(two),{document:1});
+ await mutate('confirm',{id:post,number:1,mode:'read',accepted:true},one);
+ assert.deepEqual(await dashboard(one),{document:1});
+ f.planning.assignments=f.planning.assignments.filter(a=>a.employee!=='m1');
+ assert.deepEqual(await ids(one),[]);assert.deepEqual(await dashboard(one),{});
+ await mutate('confirm',{id:shift,number:1,mode:'read',accepted:true},one,404);
+});

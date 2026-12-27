@@ -239,6 +239,7 @@ function PartnerRegister({state,busy,save,onOpenShift}:{state:State;busy:boolean
 
 export default function PortalPlanning({call,identity,onTheme}:{call:Call;identity?:import('./DemoIdentitySwitcher').DemoIdentity;onTheme?:(theme:PortalTheme)=>void}){
  const [screen,setScreen]=useState<'planning'|'dashboard'|'profile'|'organization'|null>(null),[dashboardRefresh,setDashboardRefresh]=useState(0);
+ const [organizationTab,setOrganizationTab]=useState('document');
  const [plannerStep,setPlannerStep]=useState<'project'|'shift'|'staff'|'partners'|'availability'|'functions'|'open-services'|'requests'|'hours'>('staff'),[projectMeeting,setProjectMeeting]=useState<Meeting|null>(null),[shiftMeeting,setShiftMeeting]=useState<Meeting|null>(null),[activePosts,setActivePosts]=useState<string[]>([]),[shiftCoordinator,setShiftCoordinator]=useState(''),[coordinatorException,setCoordinatorException]=useState(false);
  const [availabilityPreset,setAvailabilityPreset]=useState<{employee:string;shift:string}|undefined>(undefined);
  const [previewEmployee,setPreviewEmployee]=useState('');
@@ -278,6 +279,7 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
  };
  const selectRole=(r:Role)=>{setRole(r);setEditingAssignment('');setMode('pending');setNotice('');setError('');};
  const dashboardNavigate=(key:string,dutyId?:string)=>{
+  if(key.startsWith('organization:')&&workspace?.organizationEnabled){setOrganizationTab(key.slice(13));setScreen('organization');return;}
   setScreen('planning');
   let target='portal-duty-content';
   if(role==='planner'){
@@ -307,7 +309,7 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
  {state&&role!=='planner'&&<OutstandingAttendance state={state} employee={role==='coordinator'?coordinator:employee}/>}
  {dashboardAvailable&&state&&identity&&<PersonalDashboard state={state} identity={identity} active={showDashboard} reloadKey={dashboardRefresh} call={call} onNavigate={dashboardNavigate} onTheme={theme=>onTheme?.(theme)}/>}
  {workspace?.profileEnabled&&identity&&<EmergencyProfile call={call} identity={identity} profile={showProfile} planning={showPlanning} shift={shift?.id} revision={workspace.version} onDashboard={()=>setScreen('dashboard')} onProfile={()=>setScreen('profile')}/> }
- {showOrganization&&identity&&<OrganizationHub key={identity.id} identity={identity} call={call}/>}
+ {showOrganization&&identity&&<OrganizationHub key={identity.id} identity={identity} call={call} initialTab={organizationTab}/>}
  {showPlanning&&<>
  {state&&role==='planner'&&<section id="portal-planner-navigation" className="nvo-card grid gap-3">{plannerStep!=='partners'&&plannerStep!=='availability'&&plannerStep!=='functions'&&plannerStep!=='open-services'&&plannerStep!=='requests'&&plannerStep!=='hours'&&<label>Project<select className={field} value={project?.id??''} onChange={e=>{setProjectId(e.target.value);setEditingProject('');choosePost();setEditingShift('');chooseAssignment();setShiftId('');}}>{state.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}<div className="flex flex-wrap gap-2">{([['project','Project en posten'],['shift','Diensten'],['staff','Medewerkers inplannen'],['partners','Inhuurregister'],['availability','Beschikbaarheid en vakantie'],['functions','Inzetfuncties'],['open-services','Open diensten'],['requests','Personeelsverzoeken'],['hours','Urenoverzicht']]  as const).filter(([v])=>(v!=='partners'||!!identity)&&(v!=='availability'||!!state.workforce)&&(v!=='functions'||!!state.deployment)&&(v!=='open-services'||!!state.openServices)&&(v!=='requests'||!!state.personnelRequests)&&(v!=='hours'||!!state.hours)).map(([v,n])=><button key={v} type="button" className={plannerStep===v?primary:button} aria-pressed={plannerStep===v} onClick={()=>{setAvailabilityPreset(undefined);setPlannerStep(v);setEditingShift('');chooseAssignment();}}>{n}</button>)}</div></section>}
  {state&&!(role==='planner'&&['partners','availability','functions','open-services','requests','hours'].includes(plannerStep))&&<div id="portal-incidents"><IncidentList state={state} role={role} employee={role==='coordinator'?coordinator:employee}/></div>}

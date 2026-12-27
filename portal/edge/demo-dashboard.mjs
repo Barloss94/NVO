@@ -1,8 +1,10 @@
+import {organizationEnabled,organizationActions} from './demo-organization.mjs';
+import {initialPlanning} from '../../src/lib/portal/planning.mjs';
 import {dashboardOptions,defaultDashboardPreferences,validateDashboardPreferences} from '../../src/lib/portal/dashboard-model.mjs';
 import {notificationsEnabled} from '../../src/lib/portal/notifications.mjs';
 import {registeredDemoIdentity} from './demo-identities.mjs';
 // Completely fictional month/day fixtures; no birth year or real personnel records.
-import {birthdayFixtures,birthdayFor,detailsEnabled} from './demo-profile-details.mjs';
+import {birthdayFixtures,birthdayFor,detailsEnabled,staffName} from './demo-profile-details.mjs';
 const table='nvo_portal_demo_dashboard';
 export const dashboardEnabled=env=>notificationsEnabled(env)&&env.NVO_PORTAL_DASHBOARD_TEST==='true';
 const scoped=(user,identity)=>table+'?user_id=eq.'+encodeURIComponent(user)+'&identity_id=eq.'+encodeURIComponent(identity.id);
@@ -32,14 +34,16 @@ export async function dashboardOperation({db,env,user,identity,operation,input,n
   row=record;
  }
  let birthdays=[],source=null;
- if(options.birthday&&detailsEnabled(env)){const [row]=await db('nvo_portal_demo_profile?user_id=eq.'+encodeURIComponent(user)+'&select=state');source=row?.state??{};}
+ if(organizationEnabled(env)||options.birthday&&detailsEnabled(env)){const [row]=await db('nvo_portal_demo_profile?user_id=eq.'+encodeURIComponent(user)+'&select=state');source=row?.state??{};}
  const birthday=i=>source?birthdayFor(source,i):birthdayFixtures[i.employeeId];
  if(options.birthday){
   const consent=await db(table+'?user_id=eq.'+encodeURIComponent(user)+'&birthday_opt_in=eq.true&select=identity_id');
   const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
   const ids=new Set(consent.map(r=>r.identity_id));
   const today=dayAt(now);
-  birthdays=registry.map(r=>registeredDemoIdentity(env,r)).filter(i=>i?.employeeId&&ids.has(i.id)&&birthday(i)).map(i=>({name:i.label,date:birthday(i)})).sort((a,b)=>Number(a.date<today)-Number(b.date<today)||a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
+  birthdays=registry.map(r=>registeredDemoIdentity(env,r)).filter(i=>i?.employeeId&&ids.has(i.id)&&birthday(i)).map(i=>({name:organizationEnabled(env)?staffName(source,i):i.label,date:birthday(i)})).sort((a,b)=>Number(a.date<today)-Number(b.date<today)||a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
  }
- return {status:200,version:row?.version??0,preferences:readPrefs(row,identity),options,birthdays,ownBirthday:options.birthday?birthday(identity):null};
+ let organization;
+ if(organizationEnabled(env)){const [plan]=await db('nvo_portal_demo_planning?user_id=eq.'+encodeURIComponent(user)+'&select=state');organization=organizationActions(source??{},plan?.state??initialPlanning(),identity,now);}
+ return {status:200,...(organization?{organization}:{}),version:row?.version??0,preferences:readPrefs(row,identity),options,birthdays,ownBirthday:options.birthday?birthday(identity):null};
 }

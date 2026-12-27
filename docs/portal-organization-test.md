@@ -30,3 +30,14 @@ publicatie en bevestiging is de planningsversie onderdeel van de CAS.
 - Productievoorbereidingen (scanner, echte auth, e-mail, bewaartermijnen,
   juridisch/AVG, onderhoud/backup) zijn niet hetzelfde als de testrelease.
 - Feature rollback: NVO_PORTAL_ORGANIZATION_TEST=false, behoud van proefrecords.
+
+## Aanvulling tweede kandidaat
+Documenten zijn lokaal filterbaar op medewerker, categorie en zoekterm, en
+geautoriseerde tekstversies zijn als TXT te downloaden. Directie kan de volledige
+versiehistorie raadplegen. Het bestaande persoonlijke dashboard toont alleen eigen
+of rolgebonden open acties en opent de juiste module. De 30-dagen-waarschuwing is
+informatief (geen automatische blokkade); de planner ziet alleen de
+operationele certificaatmetadata. Scopecontrole is getest tegen daadwerkelijke
+dienst-/posttoewijzing inclusief intrekking van toegang na verwijderen uit dienst.
+De bestaande mailing/push-inbox is nog niet uitgebreid met deze nieuwe
+personeelsacties.

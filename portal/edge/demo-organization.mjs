@@ -16,7 +16,7 @@ const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year
 const types=['document','certificate','task','material','expense','absence','training'];
 const categories=['personnel','contract','payroll','certificate','knowledge','announcement','instruction','other'];
 const publicCategories=['knowledge','announcement','instruction'];
-const ownViews=(planning,i)=>staff(i)?employeeView(planning,i.employeeId,hasServiceCoordination(planning,i)).filter(v=>v.shift.status==='published'):[];
+const ownViews=(planning,i)=>staff(i)?employeeView(planning,i.employeeId,planning.deployment?hasServiceCoordination(planning,i):i.role==='coordinator').filter(v=>v.shift.status==='published'):[];
 export function staffDirectory(data,roster,i,planning,visible){
  const full=admin(i)||planner(i)||hasServiceCoordination(planning,i);
  const ids=new Set([i.employeeId,...(visible?.shifts??[]).map(s=>s.coordinator),...(visible?.assignments??[]).map(a=>a.employee)]);
@@ -66,6 +66,28 @@ function view(state,data,version,i,roster,planning,now){
   roster:manager||planner(i)?staffDirectory(data,roster,i,planning,planning):[],
   scopes:manager?{projects:planning.projects.map(p=>({id:p.id,name:p.name})),shifts:planning.shifts.map(s=>({id:s.id,name:s.date+' · '+(planning.projects.find(p=>p.id===s.project)?.name??'Dienst')})),posts:planning.shifts.flatMap(s=>shiftPosts(planning,s).map(p=>({id:s.id+':'+p.id,name:s.date+' · '+p.name})))}:null,
   records};
+}
+// A compact, role-filtered dashboard summary. No record text, contacts or identity list.
+export function organizationActions(data,planning,i,now){
+ const own=ownViews(planning,i),today=day(now),counts={};
+ const add=k=>{counts[k]=(counts[k]??0)+1;};
+ for(const r of data.organization?.records??[]){
+  if(r.kind==='document'){
+   if(admin(i)){if(r.status!=='archived'&&r.revisions.at(-1)?.number!==r.publishedVersion)add('document');}
+   else if(staff(i)&&docAllowed(r,i,own)){
+    const v=r.revisions.find(x=>x.number===r.publishedVersion);
+    if(v&&v.confirmation!=='none'&&!r.confirmations.some(c=>c.actor===i.id&&c.number===v.number))add('document');
+   }
+   continue;
+  }
+  if(r.kind==='certificate'&&r.status==='active'&&(admin(i)||planner(i)||r.person===i.employeeId)&&Date.parse(r.end)-Date.parse(today)<=30*86400000){add('certificate');continue;}
+  if(admin(i)){
+   if(r.kind==='expense'&&r.status==='pending'||r.kind==='absence'&&r.status==='reported'||r.kind==='material'&&r.status==='return-requested'||r.kind==='training'&&r.status==='acknowledged')add(r.kind);
+  }else if(staff(i)&&r.person===i.employeeId){
+   if(r.kind==='task'&&r.status==='open'||r.kind==='material'&&r.status==='issued'||r.kind==='training'&&r.status==='planned')add(r.kind);
+  }
+ }
+ return counts;
 }
 function requireValid(condition,message='Ongeldige invoer.'){if(!condition)throw Error(message);}
 const label=(v,max=120)=>{requireValid(clean(v,max));return v.trim();};
