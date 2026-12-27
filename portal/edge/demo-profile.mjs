@@ -1,10 +1,11 @@
+import {organizationEnabled,organizationOperations,organizationOperation} from './demo-organization.mjs';
 import {detailsEnabled,securityEnabled,detailsOperations,detailsView,detailsOperation} from './demo-profile-details.mjs';
 import {dashboardEnabled} from './demo-dashboard.mjs';
 import {registeredDemoIdentity} from './demo-identities.mjs';
 import {initialPlanning,attendanceFor,employees} from '../../src/lib/portal/planning.mjs';
 import {shiftInterval} from '../../src/lib/portal/work-hours.mjs';
 export const profileEnabled=env=>dashboardEnabled(env)&&env.NVO_PORTAL_PROFILE_TEST==='true';
-export const profileOperations=['profile','profile-save','emergency-reveal','emergency-close',...detailsOperations];
+export const profileOperations=['profile','profile-save','emergency-reveal','emergency-close',...detailsOperations,...organizationOperations];
 const empty=()=>({profiles:{},audit:[],closures:[]});
 const blank=()=>({name:'',phone:'',relation:'',planner:false,coordinator:false});
 const admin=i=>i.id==='admin'&&i.role==='admin',planner=i=>i.id==='planner'&&i.role==='planner';
@@ -62,6 +63,10 @@ export async function profileOperation({db,env,user,identity,operation,input,now
  const current=()=>output(version);
  const commit=async(requirePlan=false)=>await db('rpc/nvo_portal_demo_profile_cas',{method:'POST',body:JSON.stringify({p_user_id:user,p_version:version,p_plan_version:requirePlan?planVersion:null,p_state:data})})===true;
  if(operation==='profile')return current();
+ if(organizationOperations.includes(operation)){
+  if(!organizationEnabled(env))return result(404,'Organisatie niet beschikbaar.');
+  return organizationOperation({data,identity,operation,input,now,version,commit,db,user,roster,planning,planVersion});
+ }
  if(detailsOperations.includes(operation)){
   if(!detailsEnabled(env))return result(404,'Profielgegevens niet beschikbaar.');
   return detailsOperation({data,identity,operation,input,now,version,commit,view:()=>output(version+1),db,user,roster,photoEnabled:securityEnabled(env)});

@@ -1,7 +1,8 @@
+import {useStaffDirectory} from './StaffDirectory';
 import {useEffect,useState} from 'react';
 import {availabilityForShift} from '../lib/portal/workforce-availability.mjs';
 import {workforceAssignmentGate} from '../lib/portal/workforce-workflow.mjs';
-import {employees,initialPlanning} from '../lib/portal/planning.mjs';
+import {initialPlanning} from '../lib/portal/planning.mjs';
 
 type Weekly={day:number;start:string;end:string;status:string};
 type Dated={date:string;start:string;end:string;status:string};
@@ -19,8 +20,6 @@ const vacationLabels:Record<string,string>={pending:'In behandeling',established
 const outcomeLabels:Record<string,string>={accepted:'Akkoord',conditional:'Onder voorwaarden',objected:'Blijft onbeschikbaar / bezwaar',unreachable:'Niet bereikt',pending:'Wacht op reactie'};
 const channels:Record<string,string>={portal:'Portaal',phone:'Telefonisch','in-person':'Persoonlijk'};
 const days=['Maandag','Dinsdag','Woensdag','Donderdag','Vrijdag','Zaterdag','Zondag'];
-const employeeName=(key:string)=>employees.find(e=>e.id===key)?.name??key;
-const actorName=(key:string)=>key==='admin'?'Directie':key==='planner'?'Planner':employeeName(key);
 const random=()=>crypto.randomUUID();
 const empty:Profile={weekly:[],exceptions:[],revision:0,updatedAt:null};
 const str=(f:FormData,key:string)=>String(f.get(key)??'');
@@ -47,6 +46,9 @@ function NoticeList({w,busy,save}:{w:WorkforceState;busy:boolean;save:Save}){
  return <section className="grid gap-2" aria-label="Persoonlijke meldingen"><h4 className="font-bold">Meldingen ({w.notices.filter(n=>!n.readAt).length} ongelezen)</h4>{!w.notices.length&&<p>Geen meldingen.</p>}{[...w.notices].reverse().map(n=><article key={n.id} className="grid gap-1 border rounded-lg p-3"><strong>{n.title}{!n.readAt?' · Ongelezen':''}</strong><p>{n.message}</p><small>{new Date(n.at).toLocaleString('nl-NL',{timeZone:'Europe/Amsterdam'})}</small>{!n.readAt&&<button type="button" className={secondary} disabled={busy} onClick={()=>void save('workforce-notice-read',{id:n.id})}>Markeren als gelezen</button>}</article>)}</section>;
 }
 function OwnConsultation({c,busy,save}:{c:Consultation;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const employeeName=(key:string)=>employees.find(e=>e.id===key)?.name??key;
+ const actorName=(key:string)=>key==='admin'?'Directie':key==='planner'?'Planner':employeeName(key);
  const [outcome,setOutcome]=useState('accepted');
  return <article className="border rounded-lg p-3 grid gap-2"><strong>{scopeLabel(c.scope)} · {channels[c.channel]}</strong><p>{outcomeLabels[c.outcome]} · {actorName(c.createdBy)}</p>{c.conditions&&<p>{c.conditions}</p>}
  {c.outcome==='pending'&&c.channel==='portal'&&<form className="grid gap-2" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save('workforce-consult-response',{id:c.id,outcome,conditions:str(f,'conditions')});}}><label>Jouw reactie<select className={input} value={outcome} onChange={e=>setOutcome(e.target.value)}>{['accepted','conditional','objected'].map(v=><option key={v} value={v}>{outcomeLabels[v]}</option>)}</select></label>{outcome==='conditional'&&<label>Voorwaarden<input className={input} name="conditions" maxLength={500} required/></label>}<button className={primary} disabled={busy}>Reactie versturen</button></form>}
@@ -54,9 +56,14 @@ function OwnConsultation({c,busy,save}:{c:Consultation;busy:boolean;save:Save}){
  {c.disputedAt&&<p>Betwist: {c.disputeReason}. De oorspronkelijke registratie blijft behouden.</p>}</article>;
 }
 function VacationList({w,busy,save,planner}:{w:WorkforceState;busy:boolean;save:Save;planner:boolean}){
+ const employees=useStaffDirectory();
+ const employeeName=(key:string)=>employees.find(e=>e.id===key)?.name??key;
  return <section className="grid gap-2"><h4 className="font-bold">Vakantieaanvragen</h4>{!w.vacations.length&&<p>Geen aanvragen.</p>}{[...w.vacations].reverse().map(v=><article key={v.id} className="border rounded-lg p-3 grid gap-2"><strong>{planner?employeeName(v.employee)+' · ':''}{v.from} t/m {v.to}</strong><p>{vacationLabels[v.status]}{v.status==='pending'?' · Proefreactietermijn t/m '+v.deadlineDate:''}</p>{v.decisionReason&&<p>{v.decisionReason}</p>}{v.changes.map(c=><p key={c.id}>Gewijzigd: {c.from} t/m {c.to} · {c.reason}</p>)}{planner&&v.status==='pending'&&<form className="grid gap-2" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),decision=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value');void save('workforce-vacation-review',{id:v.id,decision,reason:str(f,'reason')});}}><label>Motivering (verplicht bij afwijzing)<textarea className={input} name="reason" maxLength={500}/></label><div className="flex flex-wrap gap-2"><button className={primary} value="approve" disabled={busy}>Vakantie vaststellen</button><button className={secondary} value="reject" disabled={busy}>Afwijzen</button></div></form>}</article>)}</section>;
 }
 function PlannerWorkforce({state,w,busy,save,admin,preset}:{state:State;w:WorkforceState;busy:boolean;save:Save;admin:boolean;preset?:{employee:string;shift:string}}){
+ const employees=useStaffDirectory();
+ const employeeName=(key:string)=>employees.find(e=>e.id===key)?.name??key;
+ const actorName=(key:string)=>key==='admin'?'Directie':key==='planner'?'Planner':employeeName(key);
  const [employee,setEmployee]=useState(preset?.employee??employees[0].id),[shiftId,setShift]=useState(preset?.shift??state.shifts[0]?.id??''),[kind,setKind]=useState('shift'),[vacationId,setVacation]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[method,setMethod]=useState('portal'),[outcome,setOutcome]=useState('accepted'),[reviewId,setReviewId]=useState(''),[critical,setCritical]=useState(false);
  const shift=state.shifts.find(s=>s.id===shiftId),vacations=w.vacations.filter(v=>v.employee===employee&&v.status==='established'),profile=w.profiles[employee]??empty;
  const base=kind==='shift'?{employee,shift:shiftId}:{employee,vacationId,from,to};

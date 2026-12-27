@@ -1,5 +1,6 @@
+import {useStaffDirectory} from './StaffDirectory';
 import {useState,useEffect} from 'react';
-import {employees,initialPlanning,attendanceFor} from '../lib/portal/planning.mjs';
+import {initialPlanning,attendanceFor} from '../lib/portal/planning.mjs';
 import {workTimeAssessment} from '../lib/portal/work-time-rules.mjs';
 import {hoursSummary,hoursCandidatePreview,hoursPlanningSignals} from '../lib/portal/work-hours.mjs';
 import type {WorkforceState} from './WorkforceAvailability';
@@ -17,7 +18,6 @@ const format=(minutes:number|null|undefined)=>minutes==null?'—':new Intl.Numbe
 const signed=(minutes:number|null)=>minutes==null?'Onbekend':Math.abs(minutes)<0.001?'0,0 u':(minutes>0?'+':'−')+format(Math.abs(minutes));
 const localDate=(at:string)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
 const localTime=(at?:string|null)=>at?new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(at)).replace(' ','T'):'';
-const person=(id:string)=>employees.find(e=>e.id===id)?.name??id;
 const assigned=(state:State,s:Shift,e:string)=>s.coordinator===e||state.assignments.some(a=>a.shift===s.id&&a.employee===e);
 const minutes=(value:FormDataEntryValue|null)=>Math.round(Number(value)*60);
 function BreakFields({breaks,setBreaks}:{breaks:Break[];setBreaks:(v:Break[])=>void}){
@@ -29,6 +29,8 @@ function BreakPaymentField({value='unknown'}:{value?:Contract['breakPayment']}){
  return <label>Pauzebetaling<select className={field} name="breakPayment" defaultValue={value}>{Object.entries(paymentLabels).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>;
 }
 function ContractEditor({state,employee,date,admin,busy,save}:{state:State;employee:string;date:string;admin:boolean;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const person=(id:string)=>employees.find(e=>e.id===id)?.name??id;
  const contracts=state.hours!.contracts.filter(c=>c.employee===employee).sort((a,b)=>b.from.localeCompare(a.from));
  const [adding,setAdding]=useState(false),[closing,setClosing]=useState(''),[editingPayment,setEditingPayment]=useState('');
  return <section className="grid gap-2 border rounded-lg p-3" aria-label="Contracturen beheren"><h4 className="font-bold">Contracthistorie · {person(employee)}</h4>
@@ -52,6 +54,8 @@ function ContractEditor({state,employee,date,admin,busy,save}:{state:State;emplo
  </section>;
 }
 function ServiceHours({state,employee,shift,busy,save}:{state:State;employee:string;shift:Shift;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const person=(id:string)=>employees.find(e=>e.id===id)?.name??id;
  const k=shift.id+':'+employee,a=attendanceFor(state,shift.id,employee),record=state.hours!.actual[k],planned=state.hours!.plannedBreaks[k];
  const [mode,setMode]=useState<'actual'|'plan'>('actual');
  const [breaks,setBreaks]=useState<Break[]>([]);
@@ -71,6 +75,8 @@ function ServiceHours({state,employee,shift,busy,save}:{state:State;employee:str
  </section>;
 }
 export function HoursOverview({state,admin,busy,save}:{state:State;admin:boolean;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const person=(id:string)=>employees.find(e=>e.id===id)?.name??id;
  const now=state.hours!.asOf,[date,setDate]=useState(localDate(now)),[period,setPeriod]=useState('contract'),[employee,setEmployee]=useState(employees[0].id),[shiftId,setShift]=useState('');
  const effectiveDate=/^20\d\d-\d\d-\d\d$/.test(date)?date:localDate(now);
  const summaries=employees.map(e=>({e,...hoursSummary(state,e.id,effectiveDate,period,new Date(now))}));
@@ -97,6 +103,8 @@ export function HoursOverview({state,admin,busy,save}:{state:State;admin:boolean
  </section>;
 }
 export function HoursCandidatePreview({state,employee,shift}:{state:State;employee:string;shift:Shift}){
+ const employees=useStaffDirectory();
+ const person=(id:string)=>employees.find(e=>e.id===id)?.name??id;
  const preview=hoursCandidatePreview(state,employee,shift),after=preview.after,signals=hoursPlanningSignals(state,employee,shift);
  return <section className="border rounded-lg p-3 grid gap-2" aria-label="Verwacht urensaldo"><h4 className="font-bold">Verwacht urensaldo bij inzet</h4>
  <p>{person(employee)} · contractperiode vanaf {after.period.from}</p>
@@ -119,6 +127,7 @@ export function WorkTimeFindings({state,employee,shift,assessment}:{state:State;
  </section>;
 }
 export function ShiftWorkTime({state,shift}:{state:State;shift:Shift}){
+ const employees=useStaffDirectory();
  const persons=employees.filter(e=>assigned(state,shift,e.id));
  if(!persons.length)return null;
  return <section className="nvo-card grid gap-2" aria-label="Arbeidstijden dienst"><h3 className="text-xl">Arbeids- en rusttijden dienst</h3>{persons.map(e=>{const assessment=workTimeAssessment(state,e.id,shift),findings=actionableFindings(assessment),blocks=findings.filter(f=>f.level==='block').length,reviews=findings.filter(f=>f.level==='review').length,missing=findings.filter(f=>f.level==='incomplete').length;return <details key={e.id} className="border rounded-lg p-3"><summary className="cursor-pointer font-semibold"><span>{e.name}</span> <span className="text-sm font-normal">· {blocks?blocks+' blokkadesignaal'+(blocks===1?'':'en'):reviews?reviews+' te beoordelen':missing?missing+' registratie'+(missing===1?'':'s')+' te controleren':'Geen signalen'}</span></summary><WorkTimeFindings state={state} employee={e.id} shift={shift} assessment={assessment}/></details>;})}</section>;

@@ -1,3 +1,5 @@
+import {useStaffDirectory,StaffDirectoryContext} from './StaffDirectory';
+import OrganizationHub from './OrganizationHub';
 import EmergencyProfile from './EmergencyProfile';
 import PersonalDashboard,{type PortalTheme} from './PersonalDashboard';
 import {useEffect,useState} from 'react';
@@ -14,22 +16,21 @@ import {shiftReminders} from '../lib/portal/reminders.mjs';
 import {CalendarDays,MapPin,Users,Navigation,FileText} from 'lucide-react';
 import WorkMap from './WorkMap';
 import type {Project} from './Portfolio';
-import {appNames,employees,employeeView,initialPlanning,linksForPost,postScope,validMeeting,attendanceFor,shiftPosts as resolveShiftPosts,shiftBasePosts,postLabel,externalCounts,externalGroups,externalPartnerHistory} from '../lib/portal/planning.mjs';
+import {appNames,employees as fixtureEmployees,employeeView,initialPlanning,linksForPost,postScope,validMeeting,attendanceFor,shiftPosts as resolveShiftPosts,shiftBasePosts,postLabel,externalCounts,externalGroups,externalPartnerHistory} from '../lib/portal/planning.mjs';
 
-type State=ReturnType<typeof initialPlanning>&{workforce?:WorkforceState;deployment?:DeploymentState;openServices?:OpenServiceState;personnelRequests?:PersonnelRequestState;hours?:HoursState};
+type State=ReturnType<typeof initialPlanning>&{workforce?:WorkforceState;deployment?:DeploymentState;openServices?:OpenServiceState;personnelRequests?:PersonnelRequestState;hours?:HoursState;staffDirectory?:{id:string;name:string}[]};
 type Post=State['posts'][number];
 type Meeting={name:string;lat:number;lon:number;instruction:string};
 type Shift=State['shifts'][number];
 type Assignment=State['assignments'][number];
 type EmployeeView={shift:Shift;project:State['projects'][number];assignment:Assignment|null;posts:Post[];documents:{id:string;title:string;text:string}[]};
-type Workspace={version:number;state:State;dashboardEnabled?:boolean;profileEnabled?:boolean};
+type Workspace={version:number;state:State;dashboardEnabled?:boolean;profileEnabled?:boolean;organizationEnabled?:boolean};
 type Call=(path:string,opts?:RequestInit)=>Promise<any>;
 type Role='planner'|'coordinator'|'employee';
 const field='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text-nvo-navy';
 const button='nvo-button nvo-button--outline';
 const primary='nvo-button nvo-button--primary';
 const id=()=>crypto.randomUUID();
-const person=(v:string)=>employees.find(e=>e.id===v)?.name??'Onbekend';
 const availabilityNames:Record<string,string>={available:'Beschikbaar',consult:'In overleg',unavailable:'Onbeschikbaar',unknown:'Onbekend'};
 const modes:Record<string,string>={central:'Centrale inzet (geen post)',pending:'Nog toe te wijzen',fixed:'Vaste / meerdere posten',flex:'Flex – alle posten',restricted:'Flex – beperkte zone'};
 const base=import.meta.env.BASE_URL.replace(/\/$/,'');
@@ -105,6 +106,8 @@ function IncidentForm({shift,busy,save}:{shift:Shift;busy:boolean;save:Save}){
  <button className={primary} disabled={busy}>Incidentmelding versturen</button></form>;
 }
 function IncidentList({state,role,employee}:{state:State;role:Role;employee:string}){
+ const employees=useStaffDirectory();
+ const person=(v:string)=>employees.find(e=>e.id===v)?.name??'Onbekend';
  const reports=(state.incidents??[]).filter(i=>role==='planner'||i.reporter===employee).slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  return <section className="nvo-card grid gap-3"><h3 className="text-xl">{role==='planner'?'Incidentmeldingen':'Mijn incidentmeldingen'}</h3>
  {reports.length===0?<p>Geen meldingen geregistreerd.</p>:reports.map(report=><details key={report.id} className="border rounded-lg p-3"><summary className="font-semibold cursor-pointer">{displayTime(report.occurred)} · {report.category} · {state.projects.find(p=>p.id===report.project)?.name??'Dienst'}</summary><div className="grid gap-2 mt-3"><p>Melder: {person(report.reporter)}</p>{report.location&&<p>Locatie: {report.location}</p>}<h4 className="font-semibold">Omschrijving</h4><p className="whitespace-pre-wrap">{report.description}</p>{report.measures&&<><h4 className="font-semibold">Genomen maatregelen</h4><p className="whitespace-pre-wrap">{report.measures}</p></>}<p>{report.followUp?'Vervolgactie noodzakelijk':'Geen vervolgactie aangegeven'}</p><small>Geregistreerd: {displayTime(report.createdAt)}</small></div></details>)}
@@ -119,6 +122,8 @@ function OwnAttendance({state,shift,employee,busy,save}:{state:State;shift:Shift
  </section>
 }
 function AttendancePanel({state,shift,role,busy,save,onManagePartners}:{state:State;shift:Shift;role:Role;busy:boolean;save:Save;onManagePartners?:()=>void}){
+ const employees=useStaffDirectory();
+ const person=(v:string)=>employees.find(e=>e.id===v)?.name??'Onbekend';
  const [edit,setEdit]=useState<{person:string;field:string}|null>(null);
  const [partner,setPartner]=useState(''),[count,setCount]=useState('1');
  const partners=(state.inhuurPartners??[]).filter(p=>p.active),remaining=200-(state.external??[]).length;
@@ -148,6 +153,8 @@ function AttendancePanel({state,shift,role,busy,save,onManagePartners}:{state:St
  </section>
 }
 function StaffingDelegation({state,shift,role,busy,save,posts}:{state:State;shift:Shift;role:Role;busy:boolean;save:Save;posts:Post[]}){
+ const employees=useStaffDirectory();
+ const person=(v:string)=>employees.find(e=>e.id===v)?.name??'Onbekend';
  const [selected,setSelected]=useState(''),[mode,setMode]=useState(posts.length?'pending':'central'),[zone,setZone]=useState('noord'),[postIds,setPostIds]=useState<string[]>([]),[notes,setNotes]=useState<Record<string,string>>({});
  const assignments=state.assignments.filter(a=>a.shift===shift.id);
  const proposals=(state.staffingProposals??[]).filter(r=>r.shift===shift.id);
@@ -231,7 +238,7 @@ function PartnerRegister({state,busy,save,onOpenShift}:{state:State;busy:boolean
 }
 
 export default function PortalPlanning({call,identity,onTheme}:{call:Call;identity?:import('./DemoIdentitySwitcher').DemoIdentity;onTheme?:(theme:PortalTheme)=>void}){
- const [screen,setScreen]=useState<'planning'|'dashboard'|'profile'|null>(null),[dashboardRefresh,setDashboardRefresh]=useState(0);
+ const [screen,setScreen]=useState<'planning'|'dashboard'|'profile'|'organization'|null>(null),[dashboardRefresh,setDashboardRefresh]=useState(0);
  const [plannerStep,setPlannerStep]=useState<'project'|'shift'|'staff'|'partners'|'availability'|'functions'|'open-services'|'requests'|'hours'>('staff'),[projectMeeting,setProjectMeeting]=useState<Meeting|null>(null),[shiftMeeting,setShiftMeeting]=useState<Meeting|null>(null),[activePosts,setActivePosts]=useState<string[]>([]),[shiftCoordinator,setShiftCoordinator]=useState(''),[coordinatorException,setCoordinatorException]=useState(false);
  const [availabilityPreset,setAvailabilityPreset]=useState<{employee:string;shift:string}|undefined>(undefined);
  const [previewEmployee,setPreviewEmployee]=useState('');
@@ -245,7 +252,9 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
  const preference=(v:string)=>{setPreferred(v);try{localStorage.setItem('nvo-portal-nav-preference',v);}catch{}};
  const save=async(kind:string,value:Record<string,unknown>)=>{if(!workspace||busy)return false;setBusy(true);setError('');setNotice('');try{const data=await call('planning-change',{headers:{'Content-Type':'application/json'},body:JSON.stringify({version:workspace.version,command:{kind,actor:role==='coordinator'&&['check-in','check-out'].includes(kind)?'employee':role,coordinator,employee:role==='coordinator'&&['check-in','check-out'].includes(kind)?coordinator:employee,value}})});setWorkspace(data);setNotice(kind==='personnel-request'?'Personeelsverzoek ingediend.':kind==='personnel-withdraw'?'Personeelsverzoek ingetrokken.':kind==='personnel-review'?(value.decision==='approve'?'Personeelsverzoek behandeld en bezetting bijgewerkt.':'Personeelsverzoek afgewezen.'):kind==='open-service-interest'?'Interesse geregistreerd. De planner beslist.':kind==='open-service-withdraw'?'Interesse ingetrokken.':kind==='open-service-visibility'?(value.enabled?'Dienst opengesteld.':'Openstelling gesloten.'):kind==='external-partner'?'Inhuurpartner opgeslagen.':kind==='external'?'Inhuurplaatsen toegevoegd.':kind==='shift-post'?'Dienstpost opgeslagen.':kind==='staffing-proposal'?'Voorstel ingediend; wacht op planner.':kind==='staffing-review'?(value.decision==='approve'?'Voorstel goedgekeurd.':'Voorstel afgewezen.'):kind==='staffing-permission'?(value.enabled?'Toestemming gegeven.':'Toestemming ingetrokken.'):kind==='incident'?'Incidentmelding opgeslagen.':kind==='check-in'?'Je bent ingecheckt.':kind==='check-out'?'Je bent uitgecheckt.':'Planning opgeslagen in de afgeschermde proefomgeving.');return true;}catch(e){setError((e as Error).message);return false;}finally{setBusy(false);}};
  const state=workspace?.state;
- const dashboardAvailable=!!workspace?.dashboardEnabled&&!!identity,showDashboard=dashboardAvailable&&screen!=='planning'&&screen!=='profile',showProfile=!!workspace?.profileEnabled&&screen==='profile',showPlanning=!showDashboard&&!showProfile;
+ const employees=workspace?.state.staffDirectory??fixtureEmployees;
+ const person=(v:string)=>employees.find(e=>e.id===v)?.name??'Onbekend';
+ const dashboardAvailable=!!workspace?.dashboardEnabled&&!!identity,showOrganization=!!workspace?.organizationEnabled&&screen==='organization',showDashboard=dashboardAvailable&&screen!=='planning'&&screen!=='profile'&&!showOrganization,showProfile=!!workspace?.profileEnabled&&screen==='profile',showPlanning=!showDashboard&&!showProfile&&!showOrganization;
  const project=state?.projects.find(p=>p.id===projectId)??state?.projects[0];
  const shifts=state?.shifts.filter(s=>role==='coordinator'?s.coordinator===coordinator&&(s.status==='published'||s.staffingDelegated===true||!!state.workforce):s.project===project?.id)??[];
  const shift=shifts.find(s=>s.id===shiftId)??shifts[0];
@@ -283,9 +292,9 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
   window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>document.getElementById(target)?.scrollIntoView({block:'start'})));
  };
  const flag=(name:string,checked=false)=><label className="flex items-center gap-2"><input type="checkbox" name="postIds" value={name} defaultChecked={checked}/>{nameOf(shiftPosts,name)}</label>;
- return <section className="grid gap-5">
- <div className="nvo-card grid gap-3"><h2 className="text-2xl flex items-center gap-2"><CalendarDays/> {showDashboard?'Medewerkersportaal':showProfile?'Mijn profiel':'Planning'}</h2><p>{identity?'Je bekijkt de planning als '+identity.label+'.':'Oefen als planner, coördinator of medewerker. Gebruik uitsluitend fictieve gegevens.'}</p><div className="flex flex-wrap gap-2">{!identity&&([['planner','Planner'],['coordinator','Coördinator'],['employee','Medewerker']] as const).map(([v,label])=><button type="button" key={v} aria-pressed={role===v} className={role===v?primary:button} onClick={()=>selectRole(v)}>{label}</button>)}<button className={button} disabled={busy} onClick={()=>void refresh()}>Vernieuwen</button></div><p role="status">{busy?'Bezig…':notice}</p>{error&&<p role="alert" className="font-semibold">{error}</p>}</div>
- {dashboardAvailable&&<nav aria-label="Portaalonderdelen" className="flex flex-wrap gap-2"><button type="button" aria-pressed={showDashboard} className={showDashboard?primary:button} onClick={()=>setScreen('dashboard')}>Persoonlijk dashboard</button><button type="button" aria-pressed={showPlanning} className={showPlanning?primary:button} onClick={()=>setScreen('planning')}>{role==='planner'?'Planning en beheer':'Diensten en planning'}</button>{workspace?.profileEnabled&&<button type="button" aria-pressed={showProfile} className={showProfile?primary:button} onClick={()=>setScreen('profile')}>Mijn profiel</button>}</nav>}
+ return <StaffDirectoryContext.Provider value={employees}><section className="grid gap-5">
+ <div className="nvo-card grid gap-3"><h2 className="text-2xl flex items-center gap-2"><CalendarDays/> {showDashboard?'Medewerkersportaal':showProfile?'Mijn profiel':showOrganization?'Documenten en personeelszaken':'Planning'}</h2><p>{identity?'Je bekijkt de planning als '+identity.label+'.':'Oefen als planner, coördinator of medewerker. Gebruik uitsluitend fictieve gegevens.'}</p><div className="flex flex-wrap gap-2">{!identity&&([['planner','Planner'],['coordinator','Coördinator'],['employee','Medewerker']] as const).map(([v,label])=><button type="button" key={v} aria-pressed={role===v} className={role===v?primary:button} onClick={()=>selectRole(v)}>{label}</button>)}<button className={button} disabled={busy} onClick={()=>void refresh()}>Vernieuwen</button></div><p role="status">{busy?'Bezig…':notice}</p>{error&&<p role="alert" className="font-semibold">{error}</p>}</div>
+ {dashboardAvailable&&<nav aria-label="Portaalonderdelen" className="flex flex-wrap gap-2"><button type="button" aria-pressed={showDashboard} className={showDashboard?primary:button} onClick={()=>setScreen('dashboard')}>Persoonlijk dashboard</button><button type="button" aria-pressed={showPlanning} className={showPlanning?primary:button} onClick={()=>setScreen('planning')}>{role==='planner'?'Planning en beheer':'Diensten en planning'}</button>{workspace?.profileEnabled&&<button type="button" aria-pressed={showProfile} className={showProfile?primary:button} onClick={()=>setScreen('profile')}>Mijn profiel</button>}{workspace?.organizationEnabled&&<button type="button" aria-pressed={showOrganization} className={showOrganization?primary:button} onClick={()=>setScreen('organization')}>{identity?.role==='admin'||identity?.role==='planner'?'Organisatie':'Mijn documenten en zaken'}</button>}</nav>}
  {state?.workforce?.notificationsVersion&&workspace&&identity&&<PortalNotifications version={workspace.version} notices={state.workforce.notices} call={call} busy={busy} onRead={result=>{if(result.planningChanged||result.previousVersion!==workspace.version){setNotice('Meldingen bijgewerkt. Vernieuw de planning voordat je een planningswijziging uitvoert.');return;}setWorkspace(current=>current&&current.version===result.previousVersion&&current.state.workforce?{...current,version:result.version,state:{...current.state,workforce:{...current.state.workforce,notices:result.notices}}}:current);}} onNavigate={destination=>{
   setScreen('planning');
   if(role==='planner'){setPlannerStep(destination==='availability'?'availability':destination==='requests'?'requests':destination==='open-services'?'open-services':'staff');setAvailabilityPreset(undefined);}
@@ -298,6 +307,7 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
  {state&&role!=='planner'&&<OutstandingAttendance state={state} employee={role==='coordinator'?coordinator:employee}/>}
  {dashboardAvailable&&state&&identity&&<PersonalDashboard state={state} identity={identity} active={showDashboard} reloadKey={dashboardRefresh} call={call} onNavigate={dashboardNavigate} onTheme={theme=>onTheme?.(theme)}/>}
  {workspace?.profileEnabled&&identity&&<EmergencyProfile call={call} identity={identity} profile={showProfile} planning={showPlanning} shift={shift?.id} revision={workspace.version} onDashboard={()=>setScreen('dashboard')} onProfile={()=>setScreen('profile')}/> }
+ {showOrganization&&identity&&<OrganizationHub key={identity.id} identity={identity} call={call}/>}
  {showPlanning&&<>
  {state&&role==='planner'&&<section id="portal-planner-navigation" className="nvo-card grid gap-3">{plannerStep!=='partners'&&plannerStep!=='availability'&&plannerStep!=='functions'&&plannerStep!=='open-services'&&plannerStep!=='requests'&&plannerStep!=='hours'&&<label>Project<select className={field} value={project?.id??''} onChange={e=>{setProjectId(e.target.value);setEditingProject('');choosePost();setEditingShift('');chooseAssignment();setShiftId('');}}>{state.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}<div className="flex flex-wrap gap-2">{([['project','Project en posten'],['shift','Diensten'],['staff','Medewerkers inplannen'],['partners','Inhuurregister'],['availability','Beschikbaarheid en vakantie'],['functions','Inzetfuncties'],['open-services','Open diensten'],['requests','Personeelsverzoeken'],['hours','Urenoverzicht']]  as const).filter(([v])=>(v!=='partners'||!!identity)&&(v!=='availability'||!!state.workforce)&&(v!=='functions'||!!state.deployment)&&(v!=='open-services'||!!state.openServices)&&(v!=='requests'||!!state.personnelRequests)&&(v!=='hours'||!!state.hours)).map(([v,n])=><button key={v} type="button" className={plannerStep===v?primary:button} aria-pressed={plannerStep===v} onClick={()=>{setAvailabilityPreset(undefined);setPlannerStep(v);setEditingShift('');chooseAssignment();}}>{n}</button>)}</div></section>}
  {state&&!(role==='planner'&&['partners','availability','functions','open-services','requests','hours'].includes(plannerStep))&&<div id="portal-incidents"><IncidentList state={state} role={role} employee={role==='coordinator'?coordinator:employee}/></div>}
@@ -328,5 +338,5 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
  {shift&&(role==='coordinator'||plannerStep!=='project')&&<InstructionDownload key={'instructions-'+shift.id+'-'+role} call={call} role={role} coordinator={coordinator} shift={shift} posts={shiftPosts}/>}
  </>}
  </>}
- </section>
+ </section></StaffDirectoryContext.Provider>
 }

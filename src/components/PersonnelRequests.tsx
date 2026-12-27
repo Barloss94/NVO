@@ -1,6 +1,7 @@
+import {useStaffDirectory} from './StaffDirectory';
 import {HoursCandidatePreview,type HoursState} from './WorkHours';
 import {useState,useEffect} from 'react';
-import {employees,initialPlanning} from '../lib/portal/planning.mjs';
+import {initialPlanning} from '../lib/portal/planning.mjs';
 import {functionLabels,eligibility,allocationFor} from '../lib/portal/deployment-functions.mjs';
 import {staffingRequestFunctions} from '../lib/portal/personnel-requests.mjs';
 import {availabilityForShift} from '../lib/portal/workforce-availability.mjs';
@@ -20,11 +21,12 @@ const button='nvo-button nvo-button--outline',primary='nvo-button nvo-button--pr
 const labels=functionLabels as Record<string,string>;
 const types={extra:'Extra personeel',specific:'Specifieke medewerker',replacement:'Vervanging'};
 const statuses={pending:'Wacht op planner',approved:'Goedgekeurd',partial:'Gedeeltelijk goedgekeurd',rejected:'Afgewezen',withdrawn:'Ingetrokken',closed:'Gesloten'};
-const person=(id?:string|null)=>employees.find(e=>e.id===id)?.name??'Onbekend';
 const datetime=(s:Service)=>s.project+' · '+s.date+' · '+s.start+'–'+s.end+(s.overnight?' (volgende dag)':'');
 const availableLabels={available:'Beschikbaar',consult:'In overleg',unavailable:'Onbeschikbaar',unknown:'Onbekend'} as Record<string,string>;
 
 function CoordinatorRequestForm({state,shift,busy,save}:{state:State;shift:Shift;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const person=(id?:string|null)=>employees.find(e=>e.id===id)?.name??'Onbekend';
  const [kind,setKind]=useState<RequestKind>('extra'),[preferred,setPreferred]=useState(''),[target,setTarget]=useState(''),[fn,setFn]=useState('traffic');
  const current=state.assignments.filter(a=>a.shift===shift.id);
  const options=employees.filter(e=>e.id!==shift.coordinator&&!current.some(a=>a.employee===e.id));
@@ -40,6 +42,8 @@ function CoordinatorRequestForm({state,shift,busy,save}:{state:State;shift:Shift
  </form>;
 }
 function RequestReview({state,request,busy,save,onAvailability}:{state:State;request:RequestRecord;busy:boolean;save:Save;onAvailability?:(s:Shift,employee:string)=>void}){
+ const employees=useStaffDirectory();
+ const person=(id?:string|null)=>employees.find(e=>e.id===id)?.name??'Onbekend';
  const s=state.shifts.find(s=>s.id===request.shift);
  const needed=request.target?.functions?[request.target.functions.primary,...request.target.functions.additional]:[request.function];
  const candidates=employees.filter(e=>s&&s.coordinator!==e.id&&!state.assignments.some(a=>a.shift===s.id&&a.employee===e.id)&&needed.every(f=>eligibility(state,e.id,f,s)));
@@ -60,6 +64,8 @@ function RequestReview({state,request,busy,save,onAvailability}:{state:State;req
  </div>;
 }
 export default function PersonnelRequests({state,shift,planner,busy,save,onOpenShift,onAvailability}:{state:State;shift?:Shift;planner:boolean;busy:boolean;save:Save;onOpenShift?:(s:Shift)=>void;onAvailability?:(s:Shift,employee:string)=>void}){
+ const employees=useStaffDirectory();
+ const person=(id?:string|null)=>employees.find(e=>e.id===id)?.name??'Onbekend';
  const m=state.personnelRequests!,[filter,setFilter]=useState('pending'),[review,setReview]=useState('');
  const items=m.requests.filter(r=>!shift||r.shift===shift.id),pending=items.filter(r=>r.status==='pending');
  const list=filter==='pending'?pending:filter==='history'?items.filter(r=>r.status!=='pending'):items;

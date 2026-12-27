@@ -105,3 +105,9 @@ export async function detailsOperation({data,identity,operation,input,now,versio
  }
  return result(404,'Niet gevonden.');
 }
+
+// Use the existing approved profile; never create a second source of identity.
+export function staffName(data,i){
+ const p=person(data,i);
+ return [(p.preferredName||p.firstName),p.lastName].filter(Boolean).join(' ');
+}

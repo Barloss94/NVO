@@ -1,6 +1,7 @@
+import {useStaffDirectory} from './StaffDirectory';
 import {useState} from 'react';
 import {functionLabels} from '../lib/portal/deployment-functions.mjs';
-import {employees,initialPlanning} from '../lib/portal/planning.mjs';
+import {initialPlanning} from '../lib/portal/planning.mjs';
 
 type Service={id:string;project:string;date:string;start:string;end:string;overnight:boolean};
 type Vacancy=Service&{functions:{function:string;remaining:number}[];published?:boolean;started?:boolean;configured?:boolean};
@@ -13,7 +14,6 @@ const field='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text
 const button='nvo-button nvo-button--outline',primary='nvo-button nvo-button--primary';
 const labels=functionLabels as Record<string,string>;
 const statusLabels={active:'Wacht op planner',withdrawn:'Ingetrokken',selected:'Toegewezen',closed:'Gesloten'};
-const person=(id?:string)=>employees.find(e=>e.id===id)?.name??id;
 const time=(s:Service)=>s.date+' · '+s.start+'–'+s.end+(s.overnight?' (volgende dag)':'');
 const whole=(s:Service)=>s.project+' · '+time(s);
 export function EmployeeOpenServices({state,busy,save}:{state:State;busy:boolean;save:Save}){
@@ -30,6 +30,8 @@ export function EmployeeOpenServices({state,busy,save}:{state:State;busy:boolean
  </section>;
 }
 export function PlannerOpenServices({state,busy,save,onPlan,onOpen}:{state:State;busy:boolean;save:Save;onPlan:(s:Shift,employee:string,fn:string)=>void;onOpen:(s:Shift)=>void}){
+ const employees=useStaffDirectory();
+ const person=(id?:string)=>employees.find(e=>e.id===id)?.name??id;
  const o=state.openServices!,[selected,setSelected]=useState(o.vacancies.find(v=>v.published&&!v.started)?.id??o.vacancies[0]?.id??'');
  const vacancy=o.vacancies.find(v=>v.id===selected),shift=state.shifts.find(s=>s.id===selected),listing=o.listings?.[selected];
  const canOpen=!!vacancy?.published&&!vacancy.started&&vacancy.configured&&vacancy.functions.some(f=>f.remaining>0);

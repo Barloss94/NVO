@@ -1,6 +1,7 @@
+import {useStaffDirectory} from './StaffDirectory';
 import {useState,useEffect} from 'react';
 import {activeFunctions,functionLabels,deploymentCounts,allocationFor} from '../lib/portal/deployment-functions.mjs';
-import {employees,initialPlanning} from '../lib/portal/planning.mjs';
+import {initialPlanning} from '../lib/portal/planning.mjs';
 
 export type FunctionProfile={functions:string[];validThrough:Record<string,string|null>;revision:number};
 export type Allocation={shift:string;employee:string;primary:string;additional:string[];legacy:boolean};
@@ -11,7 +12,6 @@ type Save=(kind:string,value:Record<string,unknown>)=>Promise<boolean>;
 const field='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text-nvo-navy';
 const button='nvo-button nvo-button--outline',primary='nvo-button nvo-button--primary';
 const labels=functionLabels as Record<string,string>;
-const name=(id:string)=>employees.find(e=>e.id===id)?.name??id;
 const eligibleLabel=(p:FunctionProfile,f:string)=>labels[f]+(f==='brl'?' · nog niet inzetbaar':p.validThrough[f]?' · t/m '+p.validThrough[f]:' · zonder proefeinddatum');
 export const assignmentFunctionNames=(a:Allocation|null|undefined)=>a?[a.primary,...a.additional].map(f=>labels[f]).join(' + '):'';
 export function FunctionFields({lead=false,allocation,initialPrimary}:{lead?:boolean;allocation?:Allocation|null;initialPrimary?:string}){
@@ -25,6 +25,8 @@ export function FunctionFields({lead=false,allocation,initialPrimary}:{lead?:boo
  </fieldset>;
 }
 export function FunctionsRegister({state,admin,busy,save}:{state:State;admin:boolean;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const name=(id:string)=>employees.find(e=>e.id===id)?.name??id;
  const d=state.deployment!,[employee,setEmployee]=useState(employees[0].id);
  const p=d.profiles[employee];
  const [selected,setSelected]=useState<string[]>(p?.functions??[]),[valid,setValid]=useState<Record<string,string|null>>(p?.validThrough??{});
@@ -43,6 +45,8 @@ export function FunctionsRegister({state,admin,busy,save}:{state:State;admin:boo
  </section>;
 }
 export function ShiftFunctions({state,shift,planner,busy,save}:{state:State;shift:Shift;planner:boolean;busy:boolean;save:Save}){
+ const employees=useStaffDirectory();
+ const name=(id:string)=>employees.find(e=>e.id===id)?.name??id;
  const d=state.deployment!,summary=deploymentCounts(state,shift),[editing,setEditing]=useState(false),[person,setPerson]=useState('');
  const people=[...new Set([shift.coordinator,...state.assignments.filter(a=>a.shift===shift.id).map(a=>a.employee)].filter(Boolean))];
  return <section className="nvo-card grid gap-3" aria-label="Functiebezetting">

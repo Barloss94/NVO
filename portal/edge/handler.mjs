@@ -1,3 +1,4 @@
+import {organizationEnabled,fetchStaffDirectory} from './demo-organization.mjs';
 import {securityEnabled} from './demo-profile-details.mjs';
 import {profileEnabled,profileOperations,profileOperation} from './demo-profile.mjs';
 import {dashboardEnabled,dashboardOperation} from './demo-dashboard.mjs';
@@ -78,7 +79,7 @@ export function makeHandler(env,fetcher=fetch,push){
    const members=await db('nvo_cms_members?user_id=eq.'+user+'&select=user_id');
    if(members.length)return json(403,{error:'Geen toegang tot proefportaal.'});
    // A visible inbox poll is passive: it must neither renew the parent session nor take a write lock.
-   if(!['notifications','profile','identity-sessions'].includes(operationPath)){
+   if(!['notifications','profile','organization-view','identity-sessions'].includes(operationPath)){
     const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
     if(!active)return json(401,{error:'Log opnieuw in.'});
    }
@@ -142,7 +143,7 @@ export function makeHandler(env,fetcher=fetch,push){
    if(profileOperations.includes(operation)){
     if(!scoped||!profileEnabled(env))return json(404,{error:'Profiel niet beschikbaar.'});
     let input;
-    if(operation!=='profile'){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,operation==='personal-photo-save'?48000:32000)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
+    if(!['profile','organization-view'].includes(operation)){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,operation==='personal-photo-save'?48000:32000)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
     const result=await profileOperation({db,env,user,identity,operation,input,now});return json(result.status,result);
    }
    if(operation==='dashboard'||operation==='dashboard-save'){
@@ -188,7 +189,12 @@ export function makeHandler(env,fetcher=fetch,push){
     if(state.workforce?.notificationsVersion&&!noticeEnabled)return json(503,{error:'Deze proefplanning is tijdelijk niet beschikbaar.'});
     if(noticeEnabled){state.workforce.notificationsVersion=NOTIFICATIONS_VERSION;normalizeNotifications(state,now);}
     const visible=s=>scoped?demoPlanningView(s,identity,now):s;
-    if(operation==='planning')return json(200,{version,state:visible(state),...(dashboardEnabled(env)?{dashboardEnabled:true}:{}),...(profileEnabled(env)?{profileEnabled:true}:{})});
+    const planningResponse=async(s,v)=>{
+     const view=visible(s),org=scoped&&organizationEnabled(env);
+     if(org)view.staffDirectory=await fetchStaffDirectory(db,env,user,identity,s,view);
+     return json(200,{version:v,state:view,...(dashboardEnabled(env)?{dashboardEnabled:true}:{}),...(profileEnabled(env)?{profileEnabled:true}:{}),...(org?{organizationEnabled:true}:{})});
+    };
+    if(operation==='planning')return await planningResponse(state,version);
     if(operation==='notifications'){
      const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-notices:'+user,p_limit:20,p_seconds:60})});
      if(allowed!==true)return json(429,{error:'Meldingen tijdelijk niet bijgewerkt.'});
@@ -245,7 +251,7 @@ export function makeHandler(env,fetcher=fetch,push){
      const withoutInbox=value=>{const copy=structuredClone(value);if(copy?.workforce){delete copy.workforce.notices;delete copy.workforce.notificationsVersion;}return JSON.stringify(copy);};
      return json(200,{previousVersion:version,version:version+1,notices:notificationView(next,identity),planningChanged:withoutInbox(row?.state)!==withoutInbox(next)});
     }
-    return json(200,{version:version+1,state:visible(next),...(dashboardEnabled(env)?{dashboardEnabled:true}:{}),...(profileEnabled(env)?{profileEnabled:true}:{})});
+    return await planningResponse(next,version+1);
    }
    if(scoped&&identity.role!=='admin')return json(403,{error:'Geen toegang tot proefuploads.'});
    const fields='id,created_at,route,plan,post,name,bytes,context,scan_status,reviewed';
