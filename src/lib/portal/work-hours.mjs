@@ -30,13 +30,20 @@ export function contractPeriod(date,unit){
  const to=unit==='week'?addDays(from,7):unit==='month'?new Date(Date.UTC(+y,+m,1)).toISOString().slice(0,10):String(+y+1)+'-01-01';
  return {from,to,unit,days:(Date.parse(to)-Date.parse(from))/DAY};
 }
+// NVO pays by civil Dutch dates: 21st inclusive to next 21st exclusive.
+export function payrollPeriod(date){
+ check(validDate(date),'Kies een geldige verloningsperiode.');
+ const d=new Date(date+'T00:00:00Z'),y=d.getUTCFullYear(),m=d.getUTCMonth()-(d.getUTCDate()<21?1:0);
+ const from=new Date(Date.UTC(y,m,21)).toISOString().slice(0,10),to=new Date(Date.UTC(y,m+1,21)).toISOString().slice(0,10);
+ return {from,to,unit:'payroll',days:(Date.parse(to)-Date.parse(from))/DAY};
+}
 export function contractOn(state,employee,date){return state.hours?.contracts.find(c=>c.employee===employee&&c.from<=date&&(!c.through||c.through>=date))??null;}
 export function contractTarget(state,employee,period){
  let known=0,missingDays=0;
  for(let d=period.from;d<period.to;d=addDays(d,1)){
   const c=validDate(d)?contractOn(state,employee,d):null;
   if(!c)missingDays++;
-  else known+=c.minutes/contractPeriod(d,c.unit).days;
+  else known+=c.minutes/(period.unit==='payroll'&&c.unit==='month'?payrollPeriod(d).days:contractPeriod(d,c.unit).days);
  }
  known=Math.round(known*1e8)/1e8;
  return {target:missingDays?null:known,known,missingDays};
@@ -126,7 +133,7 @@ export function applyHoursCommand(previous,command,now=new Date()){
 }
 export function hoursSummary(state,employee,date,selection='contract',now=new Date(state.hours?.asOf??Date.now())){
  const contract=contractOn(state,employee,date);
- const period=contractPeriod(date,selection==='contract'?contract?.unit??'week':selection);
+ const period=selection==='payroll'?payrollPeriod(date):contractPeriod(date,selection==='contract'?contract?.unit??'week':selection);
  const target=contractTarget(state,employee,period),from=midnight(period.from),to=midnight(period.to),current=+new Date(now),h=state.hours;
  let confirmed=0,estimated=0,planned=0,draft=0,unknown=0,leave=0,leaveDays=0,leaveUnconfirmed=0;
  const rows=[],issues=[],ranges=categories(),serviceRanges=categories(),paidRanges=categories(),unresolved=categories();
@@ -197,11 +204,18 @@ export function enforceHoursIntegrity(before,after){
   check(next&&assigned(after,next,a.employee)&&old&&signature(old)===signature(next),'Dienst met bevestigde werkuren kan niet worden verwijderd, vervangen of verplaatst. Bewaar de uren en behandel de wijziging afzonderlijk.');
  }
 }
-export function hoursCandidatePreview(state,employee,shift,now=new Date(state.hours?.asOf??Date.now())){
- const before=hoursSummary(state,employee,shift.date,'contract',now);
+export function hoursCandidatePreview(state,employee,shift,now=new Date(state.hours?.asOf??Date.now()),date=shift.date){
+ const before=hoursSummary(state,employee,date,'payroll',now);
  const next=assigned(state,shift,employee)?state:{...state,assignments:[...state.assignments,{id:'hours-preview',shift:shift.id,employee,mode:'central',postIds:[],zone:''}]};
- const after=hoursSummary(next,employee,shift.date,'contract',now);
+ const after=hoursSummary(next,employee,date,'payroll',now);
  return {before,after,added:after.total-before.total,paidAdded:before.paid.total===null||after.paid.total===null?null:after.paid.total-before.paid.total};
+}
+export function hoursCandidatePayrollPreviews(state,employee,shift,now=new Date(state.hours?.asOf??Date.now())){
+ const first=hoursCandidatePreview(state,employee,shift,now);
+ // A midnight ending does not create a second pay period with zero hours.
+ if(!shift.overnight||shift.end==='00:00')return [first];
+ const end=addDays(shift.date,1);
+ return payrollPeriod(end).from===first.after.period.from?[first]:[first,hoursCandidatePreview(state,employee,shift,now,end)];
 }
 // Conservative, informational screening only. No applicable law/CBA or
 // outside-employer hours have been established. Never authorize work from this.

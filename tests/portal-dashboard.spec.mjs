@@ -37,6 +37,7 @@ for(const width of [390,1440])test('B01: dashboard personalization, role separat
  await expect(page.getByRole('button',{name:'Medewerkers inplannen',exact:true})).toHaveCount(0);
  await dash.getByRole('button',{name:'Dashboard aanpassen'}).click();
  const settings=dash.getByRole('region',{name:'Dashboard aanpassen'});
+ await expect(dash.getByRole('article')).toHaveCount(0);
  await settings.getByLabel('Weergavemodus').selectOption('dark');
  await settings.getByRole('button',{name:'Eerstvolgende dienst omlaag'}).click();
  await settings.getByRole('button',{name:'Mijn incidentmeldingen verbergen'}).click();

@@ -5,7 +5,7 @@ import {initialWorkforce} from '../../src/lib/portal/workforce-workflow.mjs';
 import {initialDeployment,normalizeDeployment} from '../../src/lib/portal/deployment-functions.mjs';
 import {initialOpenServices} from '../../src/lib/portal/open-services.mjs';
 import {initialPersonnelRequests} from '../../src/lib/portal/personnel-requests.mjs';
-import {initialHours,applyHoursCommand,hoursSummary,contractPeriod,contractTarget,hoursCandidatePreview,shiftInterval,enforceHoursIntegrity,hoursPlanningSignals} from '../../src/lib/portal/work-hours.mjs';
+import {initialHours,applyHoursCommand,hoursSummary,contractPeriod,payrollPeriod,contractTarget,hoursCandidatePreview,hoursCandidatePayrollPreviews,shiftInterval,enforceHoursIntegrity,hoursPlanningSignals} from '../../src/lib/portal/work-hours.mjs';
 import {demoPlanningView} from '../edge/demo-planning-view.mjs';
 import {makeHandler} from '../edge/handler.mjs';
 import {listDemoIdentities} from '../edge/demo-identities.mjs';
@@ -117,4 +117,24 @@ test('verified endpoint: contract admin only, planner hours, no coordinator/work
  assert.equal((await cmd(worker,'hours-actual',{id:'s1',employee:'m1'})).status,400);
  assert.equal((await cmd(root,'hours-contract-end',{id:'c1',through:'2027-12-31',reason:'Oefen'},0)).status,409);
  const disabled=makeHandler({...env,NVO_PORTAL_HOURS_TEST:'false'},fetcher);assert.equal((await request('planning',undefined,p,disabled)).status,503);
+});
+
+test('NVO payroll period includes the 21st through the 20th, including leap years and year boundaries',()=>{
+ assert.deepEqual(payrollPeriod('2028-02-20'),{from:'2028-01-21',to:'2028-02-21',unit:'payroll',days:31});
+ assert.deepEqual(payrollPeriod('2028-02-21'),{from:'2028-02-21',to:'2028-03-21',unit:'payroll',days:29});
+ assert.deepEqual(payrollPeriod('2027-01-01'),{from:'2026-12-21',to:'2027-01-21',unit:'payroll',days:31});
+ let s=contract(seed(),{unit:'month',minutes:9600,from:'2026-12-01'});
+ assert.equal(hoursSummary(s,'m1','2027-01-15','payroll',now).contractMinutes,9600);
+ s=contract(s,{id:'contract2',unit:'month',minutes:4800,from:'2027-01-01',closePrevious:true});
+ assert.ok(Math.abs(contractTarget(s,'m1',payrollPeriod('2027-01-15')).target-(9600*11+4800*20)/31)<1e-8);
+ assert.equal(contractPeriod('2027-01-15','month').from,'2027-01-01');
+ assert.equal(contractPeriod('2027-01-15','week').from,'2027-01-11');
+});
+test('overnight planned duty on 20/21 is apportioned between two payroll periods, not counted twice',()=>{
+ let s=contract(seed(),{unit:'month',minutes:9600,from:'2026-12-01'});
+ const shift=s.shifts[1];Object.assign(shift,{date:'2027-01-20',start:'22:00',end:'06:00',overnight:true});
+ const first=hoursSummary(s,'m1','2027-01-20','payroll',now),second=hoursSummary(s,'m1','2027-01-21','payroll',now);
+ assert.equal(first.planned,120);assert.equal(second.planned,360);
+ const previews=hoursCandidatePayrollPreviews(s,'m5',shift,now);assert.equal(previews.length,2);assert.deepEqual(previews.map(p=>p.added),[120,360]);
+ assert.equal(previews.reduce((n,p)=>n+p.added,0),480);
 });

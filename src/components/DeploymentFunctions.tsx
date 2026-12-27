@@ -24,10 +24,10 @@ export function FunctionFields({lead=false,allocation,initialPrimary}:{lead?:boo
  <p className="text-sm">Dezelfde persoon telt één keer in de personeelsbezetting. De server controleert of alle gekozen functies zijn toegestaan.</p>
  </fieldset>;
 }
-export function FunctionsRegister({state,admin,busy,save}:{state:State;admin:boolean;busy:boolean;save:Save}){
+export function FunctionsRegister({state,admin,busy,save,appMode=false}:{state:State;admin:boolean;busy:boolean;save:Save;appMode?:boolean}){
  const employees=useStaffDirectory();
  const name=(id:string)=>employees.find(e=>e.id===id)?.name??id;
- const d=state.deployment!,[employee,setEmployee]=useState(employees[0].id);
+ const d=state.deployment!,[employee,setEmployee]=useState(employees[0]?.id??''),[editing,setEditing]=useState(false),[query,setQuery]=useState('');
  const p=d.profiles[employee];
  const [selected,setSelected]=useState<string[]>(p?.functions??[]),[valid,setValid]=useState<Record<string,string|null>>(p?.validThrough??{});
  useEffect(()=>{setSelected(p?.functions??[]);setValid(p?.validThrough??{});},[employee,p?.revision]);
@@ -37,10 +37,11 @@ export function FunctionsRegister({state,admin,busy,save}:{state:State;admin:boo
  };
  return <section className="nvo-card grid gap-3" aria-label="Inzetfunctieregister">
  <h3 className="text-xl">Inzetfuncties medewerkers</h3><p>Functies staan los van portaalrechten. Gebruik alleen fictieve functiebevoegdheden; dit is geen controle van echte aanstellingen of certificaten.</p>
- <label>Medewerker<select className={field} value={employee} onChange={e=>setEmployee(e.target.value)}>{employees.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
- {admin?<form className="grid gap-3" aria-label="Functiebevoegdheden wijzigen" onSubmit={async e=>{e.preventDefault();await save('function-profile',{id:employee,functions:selected,validThrough:Object.fromEntries(selected.filter(f=>activeFunctions.includes(f)).map(f=>[f,valid[f]??null]))});}}>
+ {appMode&&!editing&&<><label>Medewerker zoeken<input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="portal-record-list">{employees.filter(e=>e.name.toLowerCase().includes(query.toLowerCase())).map(e=><button type="button" className="planning-post-row" key={e.id} onClick={()=>{setEmployee(e.id);setEditing(true);}}><span><strong>{e.name}</strong><small>{d.profiles[e.id]?.functions.map(f=>labels[f]).join(' · ')||'Geen inzetfuncties geregistreerd'}</small></span><span>{admin?'Bewerken':'Bekijken'}</span></button>)}</div></>}
+ {(!appMode||editing)&&<>{appMode&&<button type="button" className={button+' justify-self-start'} onClick={()=>setEditing(false)}>Terug naar register</button>}<label>Medewerker<select className={field} value={employee} onChange={e=>setEmployee(e.target.value)}>{employees.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+ {admin?<form className="grid gap-3" aria-label="Functiebevoegdheden wijzigen" onSubmit={async e=>{e.preventDefault();if(await save('function-profile',{id:employee,functions:selected,validThrough:Object.fromEntries(selected.filter(f=>activeFunctions.includes(f)).map(f=>[f,valid[f]??null]))}))setEditing(false);}}>
  {Object.keys(labels).map(f=><div key={f} className="grid gap-2 border rounded-lg p-3"><label className="flex gap-2 items-center"><input type="checkbox" checked={selected.includes(f)} onChange={e=>toggle(f,e.target.checked)}/>{labels[f]}</label>{selected.includes(f)&&activeFunctions.includes(f)&&<label>Fictieve einddatum {labels[f]} (leeg = geen einddatum)<input className={field} type="date" value={valid[f]??''} onChange={e=>setValid(old=>({...old,[f]:e.target.value||null}))}/></label>}</div>)}
- <p>Coördinator vereist altijd ook verkeersregelaar. BRL blijft gereserveerd; er kan nog geen inzet als BRL worden toegewezen.</p><button className={primary} disabled={busy}>Inzetfuncties opslaan</button></form>:<><p>Alleen hoofdbeheerder/directie kan functiebevoegdheden wijzigen.</p>{p?.functions.length?p.functions.map(f=><p key={f}>{eligibleLabel(p,f)}</p>):<p>Geen inzetfuncties geregistreerd.</p>}</>}
+ <p>Coördinator vereist altijd ook verkeersregelaar. BRL blijft gereserveerd; er kan nog geen inzet als BRL worden toegewezen.</p><button className={primary} disabled={busy}>Inzetfuncties opslaan</button></form>:<><p>Alleen hoofdbeheerder/directie kan functiebevoegdheden wijzigen.</p>{p?.functions.length?p.functions.map(f=><p key={f}>{eligibleLabel(p,f)}</p>):<p>Geen inzetfuncties geregistreerd.</p>}</>}</>}
  {!!d.conflicts.length&&<section className="border rounded-lg p-3"><h4 className="font-bold">Bestaande inzet met te controleren functiebevoegdheid</h4>{d.conflicts.map(c=><p key={c.shift+c.employee}>{name(c.employee)} · {state.shifts.find(s=>s.id===c.shift)?.date} · dienst {c.shift}. Toewijzing blijft behouden; los het conflict op.</p>)}</section>}
  </section>;
 }
@@ -59,9 +60,9 @@ export function ShiftFunctions({state,shift,planner,busy,save}:{state:State;shif
  <p className="text-sm">Inhuur wordt apart bijgehouden; in deze proef wordt geen kwalificatie aan externe personen toegekend.</p>
  </section>;
 }
-export function OwnDeployment({state,employee}:{state:State;employee:string}){
+export function OwnDeployment({state,employee,appMode=false}:{state:State;employee:string;appMode?:boolean}){
  const d=state.deployment!,p=d.profiles[employee];
- return <details className="nvo-card"><summary className="cursor-pointer font-semibold">Mijn inzetfuncties</summary><div className="grid gap-2 mt-3">{p?.functions.length?p.functions.map(f=><p key={f}>{eligibleLabel(p,f)}</p>):<p>Geen inzetfuncties geregistreerd.</p>}
+ return <details className="nvo-card" open={appMode||undefined}><summary className="cursor-pointer font-semibold">Mijn inzetfuncties</summary><div className="grid gap-2 mt-3">{p?.functions.length?p.functions.map(f=><p key={f}>{eligibleLabel(p,f)}</p>):<p>Geen inzetfuncties geregistreerd.</p>}
  {state.shifts.filter(s=>d.allocations[s.id+':'+employee]).map(s=><p key={s.id}>{s.date} · {s.start}–{s.end} · {assignmentFunctionNames(d.allocations[s.id+':'+employee])}</p>)}
  {d.conflicts.length>0&&<p>Een bestaande toewijzing vereist controle door de planner. Neem contact op met de planner.</p>}</div></details>;
 }

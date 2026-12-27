@@ -1,5 +1,5 @@
 import IdentitySecurity from './IdentitySecurity';
-import PersonalDetails,{type Details} from './PersonalDetails';
+import PersonalDetails,{type Details,type ProfilePanel} from './PersonalDetails';
 import {useEffect,useRef,useState} from 'react';
 import {ShieldAlert,Phone} from 'lucide-react';
 import type {DemoIdentity} from './DemoIdentitySwitcher';
@@ -30,6 +30,7 @@ function Closure({duty,busy,submit}:{duty:Duty;busy:boolean;submit:(shift:string
 }
 export default function EmergencyProfile({call,identity,profile,planning,shift,revision,onDashboard,onProfile}:{call:Call;identity:DemoIdentity;profile:boolean;planning:boolean;shift?:string;revision:number;onDashboard:()=>void;onProfile:()=>void}){
  const [model,setModel]=useState<Model|null>(null),[contact,setContact]=useState<Contact>(blank),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reveal,setReveal]=useState<Reveal|null>(null);
+ const [panel,setPanel]=useState<ProfilePanel|null>(null);
  const generation=useRef(0),context=useRef(0),dirty=useRef(false),mounted=useRef(true);
  const load=async()=>{const token=++generation.current;try{const next=await call('profile') as Model;if(!mounted.current||token!==generation.current)return;setModel(next);if(!dirty.current&&next.profile)setContact(next.profile);setReveal(old=>old&&!next.targets.some(t=>t.identity===old.target.identity&&t.shift===old.target.shift)?null:old);}catch(e){if(mounted.current&&token===generation.current){setError((e as Error).message);setReveal(null);setModel(null);}}};
  useEffect(()=>{mounted.current=true;const visibility=()=>{context.current++;setReveal(null);if(!document.hidden)void load();};const timer=window.setInterval(()=>{if(!document.hidden)void load();},60000);document.addEventListener('visibilitychange',visibility);void load();return()=>{mounted.current=false;generation.current++;window.clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};},[]);
@@ -40,18 +41,20 @@ export default function EmergencyProfile({call,identity,profile,planning,shift,r
  const save=(value:Contact)=>{if(!model)return;void run('profile-save',{version:model.version,contact:value},next=>{dirty.current=false;setModel(next);setContact(next.profile??blank);setNotice('Noodcontactinstellingen opgeslagen.');});};
  const open=(target:Target)=>{if(!window.confirm('Ik raadpleeg deze gegevens vanwege een noodsituatie.'))return;const initialContext=context.current;setReveal(null);void run('emergency-reveal',{target:target.identity,shift:target.shift,confirmed:true},data=>{if(initialContext===context.current&&!document.hidden)setReveal({...data,target});void load();});};
  const close=async(shift:string,accounts:unknown[])=>{await run('emergency-close',{shift,accounts},next=>{setModel(next);setNotice('Dienstadministratie afgesloten.');});};
- const targets=model?.targets.filter(t=>t.shift===null?profile||planning:planning&&t.shift===shift)??[];
- const duties=model?.duties.filter(d=>planning&&d.id===shift||profile&&d.pending.length>0)??[];
+ const tabs:[ProfilePanel,string][]=[...(model?.details?.own?([['overview','Persoonsgegevens'],['contact','Contactgegevens']] as [ProfilePanel,string][]):[]),...(model?.details?.own||model?.details?.canReview?([['requests','Wijzigingsverzoeken']] as [ProfilePanel,string][]):[]),...(model?.profile||model?.targets.some(t=>t.shift===null)||identity.id==='admin'?([['emergency','Noodcontacten']] as [ProfilePanel,string][]):[]),...(model?.securityEnabled?([['security','Accountbeveiliging']] as [ProfilePanel,string][]):[]),...(model?.details?([['settings','Instellingen']] as [ProfilePanel,string][]):[])];
+ const selected=tabs.some(([id])=>id===panel)?panel!:tabs[0]?.[0]??'emergency';
+ const targets=model?.targets.filter(t=>t.shift===null?profile&&selected==='emergency'||planning:planning&&t.shift===shift)??[];
+ const duties=model?.duties.filter(d=>planning&&d.id===shift||profile&&selected==='emergency'&&d.pending.length>0)??[];
  const relevantAudit=model?.audit.filter(a=>a.received||identity.id==='admin')??[];
  return <>
  {error&&<p role="alert" className="nvo-card">{error} <button type="button" className={btn} onClick={()=>void load()}>Profiel vernieuwen</button></p>}
  {notice&&<p role="status">{notice}</p>}
  {relevantAudit.length>0&&<details className="nvo-card" open><summary className="font-bold">Noodcontactmeldingen ({relevantAudit.length})</summary><div className="grid gap-2 mt-2">{relevantAudit.map(a=><article key={a.id} className="border rounded-lg p-3"><p>{stamp(a.at)} · {a.actor} raadpleegde het noodcontact van {a.target}.</p>{identity.id==='admin'&&a.shift&&<p>{a.account?<><strong>Verantwoording:</strong> {a.account.reason} · Contact: {a.account.contacted==='yes'?'ja':'nee'} · Actie: {a.account.action}{a.account.details?' · '+a.account.details:''}</>: 'Verantwoording dienstafsluiting nog niet ontvangen.'}</p>}</article>)}</div></details>}
  {!profile&&model?.details?.canReview&&model.details.requests.some(r=>r.status==='pending')&&<section className="nvo-card grid gap-2"><p role="status" className="font-semibold">{model.details.requests.filter(r=>r.status==='pending').length} openstaande profielwijziging(en)</p><button type="button" className={btn} onClick={onProfile}>Profielwijzigingen beoordelen</button></section>}
- {profile&&<section aria-label="Mijn profiel" className="nvo-card grid gap-4"><h2 className="text-xl">Mijn profiel</h2><p>{identity.label} · {identity.role==='admin'?'Management (hoofdbeheerder)':identity.role==='planner'?'Planner':identity.role==='coordinator'?'Coördinator':'Verkeersregelaar'}</p>
- {model?.details&&<PersonalDetails details={model.details} version={model.version} busy={busy} submit={(op,body,success)=>run(op,body,next=>{setModel(next);success(next);})} onDashboard={onDashboard}/>}
- {model?.securityEnabled&&<IdentitySecurity call={call}/>}
- {!model?<p>Profiel wordt geladen…</p>:model.profile&&<form className="grid gap-3" onSubmit={e=>{e.preventDefault();save(contact);}}><h3 className="font-bold">Noodcontact (vrijwillig)</h3><p>Gebruik in deze test uitsluitend fictieve gegevens. Management heeft automatisch toegang bij registratie.</p>
+ {profile&&<section aria-label="Mijn profiel" className="nvo-card grid gap-4"><div className="portal-section-heading"><div><h2 className="text-xl">Mijn profiel</h2><p>{identity.label} · {identity.role==='admin'?'Management (hoofdbeheerder)':identity.role==='planner'?'Planner':identity.role==='coordinator'?'Coördinator':'Verkeersregelaar'}</p></div></div>{tabs.length>0&&<nav aria-label="Profielonderdelen" className="planning-tabs portal-subtabs">{tabs.map(([id,label])=><button type="button" key={id} aria-pressed={selected===id} onClick={()=>{setPanel(id);setReveal(null);context.current++;}}>{label}</button>)}</nav>}
+ {model?.details&&<PersonalDetails details={model.details} version={model.version} busy={busy} submit={(op,body,success)=>run(op,body,next=>{setModel(next);success(next);})} onDashboard={onDashboard} panel={selected}/>}
+ {model?.securityEnabled&&selected==='security'&&<IdentitySecurity call={call}/>}
+ {!model?<p>Profiel wordt geladen…</p>:model.profile&&<form hidden={selected!=='emergency'} className="planning-editor-form" onSubmit={e=>{e.preventDefault();save(contact);}}><h3 className="font-bold">Noodcontact (vrijwillig)</h3><p>Gebruik in deze test uitsluitend fictieve gegevens. Management heeft automatisch toegang bij registratie.</p>
  <label>Naam noodcontact<input maxLength={100} className={field} value={contact.name} onChange={e=>change({name:e.target.value})}/></label>
  <label>Telefoonnummer noodcontact<input type="tel" maxLength={32} className={field} value={contact.phone} onChange={e=>change({phone:e.target.value})}/></label>
  <label>Relatie (optioneel)<input maxLength={60} className={field} value={contact.relation} onChange={e=>change({relation:e.target.value})}/></label>
