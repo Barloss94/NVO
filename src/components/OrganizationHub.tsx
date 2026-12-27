@@ -1,11 +1,12 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,Plus,Search} from 'lucide-react';
 import {EditorFrame} from './PlanningWorkspace';
+import MaterialRegister,{type CatalogArticle} from './MaterialRegister';
 import type {DemoIdentity} from './DemoIdentitySwitcher';
 type Kind='document'|'certificate'|'task'|'material'|'expense'|'absence'|'training';
 type Revision={number:number;title:string;text:string;confirmation:'none'|'read'|'sign';at:string;actor:string};
-type Entry={id:string;kind:Kind;title:string;status:string;person?:string;category?:string;scope?:{type:string;id:string};revisions?:Revision[];publishedVersion?:number|null;confirmations?:{actor:string;number:number;mode:string;at:string;name?:string}[];history:{actor:string;action:string;at:string;number?:number}[];start?:string;end?:string;due?:string;date?:string;note?:string;decisionNote?:string;quantity?:number;size?:string;cents?:number};
-type View={version:number;actions?:Record<string,number>;asOf:string;manager:boolean;planner:boolean;employee:string|null;roster:{id:string;name:string}[];scopes:null|{projects:{id:string;name:string}[];shifts:{id:string;name:string}[];posts:{id:string;name:string}[]};records:Entry[]};
+type Entry={id:string;kind:Kind;title:string;status:string;person?:string;category?:string;scope?:{type:string;id:string};revisions?:Revision[];publishedVersion?:number|null;confirmations?:{actor:string;number:number;mode:string;at:string;name?:string}[];history:{actor:string;action:string;at:string;number?:number}[];start?:string;end?:string;due?:string;date?:string;note?:string;decisionNote?:string;quantity?:number;size?:string;catalogId?:string;characteristic?:string;createdAt?:string;cents?:number};
+type View={version:number;actions?:Record<string,number>;asOf:string;manager:boolean;planner:boolean;employee:string|null;roster:{id:string;name:string}[];scopes:null|{projects:{id:string;name:string}[];shifts:{id:string;name:string}[];posts:{id:string;name:string}[]};records:Entry[];materialCatalog?:CatalogArticle[]};
 const kinds:Record<Kind,string>={document:'Documenten en kennisbank',certificate:'Certificaten',task:'Taken',material:'Materialen en kleding',expense:'Declaraties',absence:'Afwezigheid',training:'Opleidingen'};
 const categories={personnel:'Personeelsdossier',contract:'Contract',payroll:'Loonstrook',certificate:'Certificaatdocument',knowledge:'Kennisbank',announcement:'Mededeling',instruction:'Werkinstructie',other:'Overig'};
 const statuses:Record<string,string>={draft:'Concept',published:'Gepubliceerd',archived:'Gearchiveerd',active:'Geldig registeritem',revoked:'Ingetrokken',open:'Open',completed:'Afgerond',issued:'Uitgegeven',received:'Ontvangen','return-requested':'Retour aangevraagd',returned:'Retour ontvangen',pending:'Ter beoordeling',approved:'Goedgekeurd',rejected:'Afgewezen',withdrawn:'Ingetrokken',reported:'Gemeld',closed:'Afgesloten',planned:'Gepland',acknowledged:'Bevestigd',cancelled:'Geannuleerd'};
@@ -19,6 +20,7 @@ function ConfirmField({value='none'}:{value?:string}){return <label>Bevestiging<
 function DocumentFields({revision}:{revision?:Revision}){return <><label>Titel<input name="title" className={field} required maxLength={120} defaultValue={revision?.title}/></label><label>Documenttekst<textarea name="text" className={field} rows={7} maxLength={6000} required defaultValue={revision?.text}/></label><ConfirmField value={revision?.confirmation}/></>;}
 export default function OrganizationHub({call,identity,initialTab='document',onActions}:{call:(path:string,opts?:RequestInit)=>Promise<any>;identity:DemoIdentity;initialTab?:string;onActions?:(actions:Record<string,number>)=>void}){
  const [view,setView]=useState<View|null>(null),[tab,setTab]=useState<Kind>(initialTab in kinds?initialTab as Kind:'document'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[create,setCreate]=useState(false),[scope,setScope]=useState('person'),[filter,setFilter]=useState(''),[search,setSearch]=useState(''),[category,setCategory]=useState(''),[edit,setEdit]=useState(''),[selected,setSelected]=useState(''),[status,setStatus]=useState(''),[activeAction,setAction]=useState<{id:string;action:string}|null>(null);
+ const [materialEditing,setMaterialEditing]=useState(false);
  const refresh=async()=>{setBusy(true);setError('');try{const next=await call('organization-view');setView(next);onActions?.(next.actions??{});}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
  useEffect(()=>{void refresh();},[]);
  const change=async(action:string,record:Record<string,unknown>)=>{if(!view||busy)return false;setBusy(true);setError('');setNotice('');try{const next=await call('organization-change',{headers:{'Content-Type':'application/json'},body:JSON.stringify({version:view.version,action,record})});setView(next);onActions?.(next.actions??{});setNotice('Wijziging opgeslagen.');setEdit('');setAction(null);return true;}catch(e){setError((e as Error).message);return false;}finally{setBusy(false);}};
@@ -33,22 +35,22 @@ export default function OrganizationHub({call,identity,initialTab='document',onA
   if(tab==='document')return {kind:tab,title:s('title'),category:s('category'),scope:{type:scope,id:scope==='company'?'':s('scopeId')},text:s('text'),confirmation:s('confirmation')};
   if(tab==='certificate')return {...common,start:s('start'),end:s('end')};
   if(tab==='task')return {...common,due:s('due'),note:s('note')};
-  if(tab==='material')return {...common,size:s('size'),quantity:Number(s('quantity'))};
   if(tab==='expense')return {kind:tab,person:view.employee,category:s('category'),date:s('date'),cents:Math.round(Number(s('amount').replace(',','.'))*100),note:s('note')};
   if(tab==='absence')return {kind:tab,person:view.employee,start:s('start'),end:s('end')};
   return {...common,date:s('date'),note:s('note')};
  };
  const act=(r:Entry,a:string)=>{if(['approve','reject','close'].includes(a)){setAction({id:r.id,action:a});return;}void change(a,{id:r.id});};
  const transitions=(r:Entry):string[]=>{
-  if(view.manager){if(r.kind==='certificate'&&r.status==='active')return ['revoke'];if(r.kind==='task'&&r.status==='completed')return ['reopen'];if(r.kind==='material'&&r.status==='return-requested')return ['return'];if(r.kind==='expense'&&r.status==='pending')return ['approve','reject'];if(r.kind==='absence'&&r.status==='reported')return ['close'];if(r.kind==='training'&&r.status==='acknowledged')return ['complete'];if(r.kind==='training'&&r.status==='planned')return ['cancel'];}
+  if(view.manager){if(r.kind==='certificate'&&r.status==='active')return ['revoke'];if(r.kind==='task'&&r.status==='completed')return ['reopen'];if(r.kind==='expense'&&r.status==='pending')return ['approve','reject'];if(r.kind==='absence'&&r.status==='reported')return ['close'];if(r.kind==='training'&&r.status==='acknowledged')return ['complete'];if(r.kind==='training'&&r.status==='planned')return ['cancel'];}
   if(r.person!==view.employee)return [];
-  if(r.kind==='task'&&r.status==='open')return ['complete'];if(r.kind==='material'&&r.status==='issued')return ['acknowledge'];if(r.kind==='material'&&r.status==='received')return ['requestReturn'];if(r.kind==='expense'&&r.status==='pending')return ['withdraw'];if(r.kind==='training'&&r.status==='planned')return ['acknowledge'];return [];
+  if(r.kind==='task'&&r.status==='open')return ['complete'];if(r.kind==='expense'&&r.status==='pending')return ['withdraw'];if(r.kind==='training'&&r.status==='planned')return ['acknowledge'];return [];
  };
  return <section className="nvo-card grid gap-4" aria-label="Organisatie en personeelszaken">
  <p className="text-sm">Testomgeving – uitsluitend fictieve gegevens. Documenttekst en ondertekening zijn proefregistraties; geen uitbetaling of medische gegevens.</p>
- <nav className="planning-tabs portal-subtabs" aria-label="Organisatieonderdelen">{allowed.map(k=><button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>{if((create||edit||activeAction)&&!window.confirm('Niet-opgeslagen wijzigingen verlaten?'))return;setTab(k);setCreate(false);setEdit('');setSelected('');setFilter('');setSearch('');setCategory('');setStatus('');setScope('person');setAction(null);}}>{kinds[k]}</button>)}</nav>
- <div className="portal-section-heading"><div><h3 className="text-xl">{kinds[tab]}</h3>{!create&&!detail&&<p className="portal-muted text-sm">{records.length} {records.length===1?'onderdeel':'onderdelen'}</p>}</div><div className="flex gap-2 flex-wrap">{!create&&!detail&&canCreate&&<button className={primary} onClick={()=>{setScope('person');setCreate(true);}}><Plus size={17}/> Nieuw toevoegen</button>}<button className={btn} disabled={busy} onClick={()=>void refresh()}>Vernieuwen</button></div></div>
+ <nav className="planning-tabs portal-subtabs" aria-label="Organisatieonderdelen">{allowed.map(k=><button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>{if((create||edit||activeAction||materialEditing)&&!window.confirm('Niet-opgeslagen wijzigingen verlaten?'))return;setTab(k);setMaterialEditing(false);setCreate(false);setEdit('');setSelected('');setFilter('');setSearch('');setCategory('');setStatus('');setScope('person');setAction(null);}}>{kinds[k]}</button>)}</nav>
+ <div className="portal-section-heading"><div><h3 className="text-xl">{kinds[tab]}</h3>{tab!=='material'&&!create&&!detail&&<p className="portal-muted text-sm">{records.length} {records.length===1?'onderdeel':'onderdelen'}</p>}</div><div className="flex gap-2 flex-wrap">{tab!=='material'&&!create&&!detail&&canCreate&&<button className={primary} onClick={()=>{setScope('person');setCreate(true);}}><Plus size={17}/> Nieuw toevoegen</button>}<button className={btn} disabled={busy} onClick={()=>void refresh()}>Vernieuwen</button></div></div>
  {error&&<p role="alert" className="font-semibold">{error}</p>}<p role="status">{busy?'Bezig…':notice}</p>
+ {tab==='material'?<MaterialRegister manager={view.manager} catalog={view.materialCatalog??[]} records={allRecords} roster={view.roster} busy={busy} change={change} onEditing={setMaterialEditing}/>:<>
  {!create&&!detail&&<><div className="planning-filters portal-list-filters">{(view.manager||view.planner)&&<label>Filter op medewerker<select className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Alle medewerkers en algemene documenten</option>{view.roster.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
  <label><Search size={16}/> Zoeken<input type="search" className={field} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Zoek in deze selectie"/></label>
  {tab==='document'&&<label>Filter op categorie<select aria-label="Filter op categorie" value={category} className={field} onChange={e=>setCategory(e.target.value)}><option value="">Alle categorieën</option>{Object.entries(categories).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>}
@@ -61,7 +63,6 @@ export default function OrganizationHub({call,identity,initialTab='document',onA
  {!['expense','absence'].includes(tab)&&<label>Naam / omschrijving<input name="title" className={field} required maxLength={120}/></label>}
  {tab==='certificate'&&<>{dateField('start','Geldig vanaf',view.asOf)}{dateField('end','Geldig tot','')}</>}
  {tab==='task'&&<>{dateField('due','Uiterste datum',view.asOf)}<label>Toelichting<textarea className={field} name="note" maxLength={500}/></label></>}
- {tab==='material'&&<><label>Maat / kenmerk<input name="size" className={field} maxLength={40}/></label><label>Aantal<input name="quantity" className={field} type="number" min="1" max="100" defaultValue="1" required/></label></>}
  {tab==='expense'&&<><label>Categorie<select aria-label="Categorie" className={field} name="category"><option value="travel">Reiskosten</option><option value="parking">Parkeren</option><option value="meal">Maaltijd</option><option value="other">Overig</option></select></label>{dateField('date','Datum',view.asOf)}<label>Bedrag in euro<input type="number" step="0.01" min="0.01" max="10000" name="amount" className={field} required/></label><label>Zakelijke toelichting (geen bankgegevens)<textarea className={field} name="note" maxLength={500} required/></label></>}
  {tab==='absence'&&<>{dateField('start','Afwezig vanaf',view.asOf)}{dateField('end','Verwacht einde (optioneel)','',false)}<p>Vermeld geen medische reden. De melding verandert je diensten niet automatisch.</p></>}
  {tab==='training'&&<>{dateField('date','Opleidingsdatum',view.asOf)}<label>Instructie<textarea name="note" className={field} maxLength={500}/></label></>}
@@ -78,7 +79,6 @@ export default function OrganizationHub({call,identity,initialTab='document',onA
  {!!r.confirmations?.length&&<details><summary>Bevestigingen ({r.confirmations.length})</summary>{r.confirmations.map(c=><p key={c.actor+':'+c.number}>{view.manager?(c.name??c.actor):'Jij'} · versie {c.number} · {c.mode==='sign'?'proefondertekend':'gelezen'} · {fmt(c.at)}</p>)}</details>}</>}
  {r.kind==='certificate'&&<p>{fmt(r.start!)} – {fmt(r.end!)}{r.status==='active'?' · '+(r.end!<view.asOf?'Verlopen':r.start!>view.asOf?'Nog niet geldig':Date.parse(r.end!)-Date.parse(view.asOf)<=30*86400000?'Verloopt binnen 30 dagen':'Geldig'):''}</p>}
  {r.kind==='task'&&<p>Uiterlijk {fmt(r.due!)}</p>}
- {r.kind==='material'&&<p>Aantal {r.quantity}{r.size?' · '+r.size:''}</p>}
  {r.kind==='expense'&&<p>{currency(r.cents!)} · {fmt(r.date!)}</p>}
  {r.kind==='absence'&&<p>Vanaf {fmt(r.start!)}{r.end?' tot '+fmt(r.end):''}</p>}
  {r.kind==='training'&&<p>{fmt(r.date!)}</p>}
@@ -87,5 +87,6 @@ export default function OrganizationHub({call,identity,initialTab='document',onA
  {activeAction?.id===r.id&&<form className="grid gap-2" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void change(activeAction.action,{id:r.id,...(activeAction.action==='close'?{end:f.get('end')}:{note:f.get('note')})});}}>{activeAction.action==='close'?dateField('end','Einddatum',view.asOf):<label>Toelichting<textarea name="note" className={field} maxLength={500} required={activeAction.action==='reject'}/></label>}<footer className="planning-editor-footer"><button type="button" className={btn} onClick={()=>setAction(null)}>Annuleren</button><button className={primary} disabled={busy}>Besluit opslaan</button></footer></form>}
  {!!r.history.length&&<details><summary>Historie</summary>{r.history.map((h,n)=><p key={n}>{fmt(h.at)} · {actions[h.action]??h.action}{h.number?' · versie '+h.number:''}</p>)}</details>}
  </article>;})}
+ </>}
  </section>;
 }

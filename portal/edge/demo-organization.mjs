@@ -58,14 +58,17 @@ function view(state,data,version,i,roster,planning,now){
    if(!v)return [];
    return [{id:r.id,kind:r.kind,title:v.title,category:r.category,scope:r.scope,status:r.status,confirmation:v.confirmation,publishedVersion:v.number,revisions:[v],confirmations:r.confirmations.filter(c=>c.actor===i.id),history:[]}];
   }
-  if(manager||r.person===i.employeeId)return [r];
+  if(manager||r.person===i.employeeId){
+   const article=r.kind==='material'&&(state.materialCatalog??[]).find(x=>x.id===r.catalogId);
+   return [article?{...r,title:article.title,category:article.category}:r];
+  }
   if(planner(i)&&r.kind==='certificate')return [{id:r.id,kind:r.kind,person:r.person,title:r.title,start:r.start,end:r.end,status:r.status,history:[]}];
   return [];
  });
  return {status:200,version,actions:organizationActions(data,planning,i,now),asOf:day(now),manager,planner:planner(i),employee:staff(i)?i.employeeId:null,
   roster:manager||planner(i)?staffDirectory(data,roster,i,planning,planning):[],
   scopes:manager?{projects:planning.projects.map(p=>({id:p.id,name:p.name})),shifts:planning.shifts.map(s=>({id:s.id,name:s.date+' · '+(planning.projects.find(p=>p.id===s.project)?.name??'Dienst')})),posts:planning.shifts.flatMap(s=>shiftPosts(planning,s).map(p=>({id:s.id+':'+p.id,name:s.date+' · '+p.name})))}:null,
-  records};
+  materialCatalog:manager?(state.materialCatalog??[]):[],records};
 }
 // A compact, role-filtered dashboard summary. No record text, contacts or identity list.
 export function organizationActions(data,planning,i,now){
@@ -104,8 +107,47 @@ export async function organizationOperation({data,identity:i,operation,input,now
  const person=p=>roster.some(x=>x.employeeId===p);
  let planBound=false;
  try{
-  requireValid(r&&typeof r==='object'&&!Array.isArray(r));
-  if(action==='create'){
+  requireValid(typeof action==='string'&&r&&typeof r==='object'&&!Array.isArray(r));
+  if(action.startsWith('catalog-')){
+   if(!manager)return err(403,'Geen bevoegdheid.');
+   const catalog=state.materialCatalog??=[];
+   if(action==='catalog-create'||action==='catalog-update'){
+    requireValid(exact(r,action==='catalog-create'?'title,category,description':'id,title,category,description')&&['clothing','equipment'].includes(r.category));
+    const title=label(r.title),description=optional(r.description,500);
+    requireValid(!catalog.some(x=>x.id!==r.id&&x.category===r.category&&x.title.toLocaleLowerCase('nl-NL')===title.toLocaleLowerCase('nl-NL')),'Dit artikel bestaat al in de catalogus.');
+    if(action==='catalog-create'){
+     requireValid(catalog.length<120,'De testcatalogus is vol.');
+     catalog.push({id:crypto.randomUUID(),title,category:r.category,description,active:true,history:[history(action)]});
+    }else{
+     const item=catalog.find(x=>x.id===r.id);if(!item)return err(404,'Artikel niet beschikbaar.');
+     requireValid(item.history.length<180,'De historie van dit testartikel is vol.');
+     item.history.push(history(action,{previous:{title:item.title,category:item.category,description:item.description}}));
+     Object.assign(item,{title,category:r.category,description});
+    }
+   }else if(action==='catalog-archive'||action==='catalog-restore'){
+    requireValid(exact(r,'id'));
+    const item=catalog.find(x=>x.id===r.id);if(!item)return err(404,'Artikel niet beschikbaar.');
+    requireValid(item.history.length<180&&item.active===(action==='catalog-archive'),'Deze actie is niet meer beschikbaar.');
+    item.active=action==='catalog-restore';item.history.push(history(action));
+   }else return err(400,'Ongeldige catalogusactie.');
+  }else if(action==='material-issue'||action==='material-edit'){
+   if(!manager)return err(403,'Geen bevoegdheid.');
+   const issuing=action==='material-issue';
+   requireValid(exact(r,issuing?'person,catalogId,size,characteristic,quantity,note':'id,catalogId,size,characteristic,quantity,note')&&integer(r.quantity,1,100));
+   const item=issuing?null:state.records.find(x=>x.id===r.id&&x.kind==='material');
+   if(!issuing&&!item)return err(404,'Uitgifte niet beschikbaar.');
+   requireValid(issuing||item.status!=='returned'&&item.history.length<180,'Deze uitgifte kan niet meer worden gewijzigd.');
+   const article=(state.materialCatalog??[]).find(x=>x.id===r.catalogId);
+   requireValid(issuing?article?.active:item.catalogId?article?.id===item.catalogId:article?.active||r.catalogId==='','Selecteer een geldig catalogusartikel.');
+   const details={size:optional(r.size,40),characteristic:optional(r.characteristic,120),quantity:r.quantity,note:optional(r.note)};
+   if(issuing){
+    requireValid(person(r.person)&&state.records.length<160,'Medewerker onbekend of het testregister is vol.');
+    state.records.push({id:crypto.randomUUID(),kind:'material',person:r.person,catalogId:article.id,title:article.title,...details,status:'issued',createdAt:at,history:[history('create')]});
+   }else{
+    item.history.push(history(action,{previous:{catalogId:item.catalogId??'',size:item.size??'',characteristic:item.characteristic??'',quantity:item.quantity,note:item.note??''}}));
+    Object.assign(item,details,article?{catalogId:article.id}:{});
+   }
+  }else if(action==='create'){
    requireValid(types.includes(r.kind)&&state.records.length<160,'Het testregister is vol of het soort is onbekend.');
    let next={id:crypto.randomUUID(),kind:r.kind,createdAt:at,history:[history('create')]};
    if(r.kind==='document'){
@@ -177,7 +219,7 @@ export async function organizationOperation({data,identity:i,operation,input,now
      absence:{close:['reported','closed',true]},
      training:{acknowledge:['planned','acknowledged',false],complete:['acknowledged','completed',true],cancel:['planned','cancelled',true]}
     },t=transitions[item.kind]?.[action];
-    if(!t||item.status!==t[0])return err(400,'Deze actie is niet meer beschikbaar.');
+    if(!t||item.status!==t[0]&&!(item.kind==='material'&&action==='return'&&['issued','received'].includes(item.status)))return err(400,'Deze actie is niet meer beschikbaar.');
     if(t[2]?!manager:!owned(item.person))return err(403,'Geen bevoegdheid.');
     if(action==='reject'||action==='approve'){
      requireValid(exact(r,'id,note'));item.decisionNote=action==='reject'?label(r.note,500):optional(r.note);

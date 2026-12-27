@@ -54,3 +54,21 @@ Acties verwijzen naar het onderdeel waar ze worden afgehandeld; ze worden niet
 als gelezen gemarkeerd. Er gaat geen vertrouwelijke inhoud naar push of e-mail.
 De huidige mobiele/desktoptests controleren documentpublicatie, leesbevestiging,
 taakafhandeling en declaratiebeoordeling.
+
+## Kleding en materiaal: catalogus en uitgiftes
+Directie maakt een algemeen kleding- of materiaalartikel aan, met naam, type en
+optionele omschrijving. Een artikel kan aan meerdere medewerkers worden
+uitgegeven; elke uitgifte houdt afzonderlijk het aantal, de maat, het kenmerk
+(bijvoorbeeld serienummer), een opmerking en de datum bij. Vanuit de catalogus
+is zichtbaar aan wie het is uitgegeven; vanuit de medewerkerslijst welke
+artikelen iemand heeft. Dit is een uitgifteregister, geen voorraadadministratie.
+Retourregistratie sluit de gehele betreffende uitgifte af; een deelretour is
+nog geen aparte handeling. Directie kan een fysieke retour ook direct registreren.
+Medewerkers zien alleen eigen uitgiftes en kunnen ontvangst bevestigen en retour
+aanvragen. Coördinatoren krijgen geen extra rechten. De planner krijgt geen
+toegang tot het register. Catalogusartikelen kunnen worden bewerkt,
+gearchiveerd of opnieuw geactiveerd; bestaande uitgiftes blijven bewaard.
+Eerdere persoonsgebonden materiaalregels blijven zichtbaar en kunnen bij een
+actieve uitgifte via bewerken expliciet aan een catalogusartikel worden gekoppeld.
+Een gedeelde profiel-CAS bewaakt ook deze wijzigingen. Er is geen
+databasemigratie nodig; alle data blijft binnen de geïsoleerde testregistratie.
