@@ -88,6 +88,8 @@ for(const width of [390,1440])test('Planbord, projectwizard, dienst en rolgrenze
  await nav.getByRole('button',{name:'Diensten en planning',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Mijn diensten',exact:true})).toBeVisible();
  await expect(page.getByRole('navigation',{name:'Planningonderdelen'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Inzetfuncties',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('region',{name:'Inzetfunctieregister'})).toHaveCount(0);
  await page.getByRole('navigation',{name:'Mijn werk'}).getByRole('button',{name:'Open diensten',exact:true}).click();
  await expect(page.getByRole('region',{name:'Openstaande diensten'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Mijn diensten',exact:true})).toHaveCount(0);
