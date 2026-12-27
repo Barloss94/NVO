@@ -59,7 +59,7 @@ jobs:
           echo "Map size: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
           if [ "$bytes" -gt 26214400 ]; then echo "::warning::Map exceeds preferred 25 MiB target"; fi
           if [ "$bytes" -gt 104857600 ]; then echo "::warning::Map exceeds GitHub repository file limit"; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: netherlands-pmtiles
           path: output/

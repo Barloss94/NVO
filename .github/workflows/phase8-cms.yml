@@ -28,7 +28,7 @@ jobs:
           NVO_PAGES_DEMO=true npm run preview -- --host 127.0.0.1 > /tmp/nvo-cms-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/NVO/beheer/ >/dev/null && break; sleep 1; done
           npx playwright test tests/cms-map.spec.mjs tests/cms-preview.spec.mjs tests/cms-navigation.spec.mjs tests/portal-planning.spec.mjs --reporter=list --workers=1 --trace=retain-on-failure
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: cms-browser-test-results
