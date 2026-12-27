@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {makeHandler} from '../portal/edge/handler.mjs';
 import {env,identities,dashboardFixture} from '../portal/tests/fixtures/dashboard.mjs';
 for(const width of [390,1440])test('organization: document publication, scoped acknowledgement, task and expense '+width,async({page})=>{
- test.setTimeout(120000);await page.setViewportSize({width,height:900});
+ test.setTimeout(120000);page.setDefaultTimeout(10000);await page.setViewportSize({width,height:900});
  const f=dashboardFixture(),handler=makeHandler({...env,NVO_PORTAL_PROFILE_TEST:'true',NVO_PORTAL_PROFILE_DETAILS_TEST:'true',NVO_PORTAL_PROFILE_SECURITY_TEST:'true',NVO_PORTAL_ORGANIZATION_TEST:'true'},f.fetcher);
  let authorized=false,logins=0;
  const token='a'.repeat(64),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
@@ -37,8 +37,8 @@ for(const width of [390,1440])test('organization: document publication, scoped a
  await hub.getByRole('button',{name:'Materialen en kleding',exact:true}).click();
  await hub.getByRole('button',{name:'Artikel toevoegen',exact:true}).click();await hub.getByLabel('Artikelnaam').fill('Verkeersjas');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();
  await hub.getByRole('button',{name:/Verkeersjas.*Kleding/}).click();await hub.getByRole('button',{name:'Uitgeven',exact:true}).click();
- await hub.getByLabel('Medewerker',{exact:true}).selectOption('m1');await hub.getByLabel('Maat',{exact:true}).fill('M');await hub.getByLabel('Kenmerk / serienummer').fill('J-01');await hub.getByLabel('Aantal',{exact:true}).fill('2');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();await expect(hub).toContainText('2 stuks bij 1 medewerker');
- await hub.getByRole('button',{name:'Uitgeven',exact:true}).click();await hub.getByLabel('Medewerker',{exact:true}).selectOption('m2');await hub.getByLabel('Maat',{exact:true}).fill('XL');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();await expect(hub).toContainText('3 stuks bij 2 medewerkers');
+ await hub.getByRole('combobox',{name:'Medewerker',exact:true}).selectOption('m1');await hub.getByRole('textbox',{name:'Maat',exact:true}).fill('M');await hub.getByLabel('Kenmerk / serienummer').fill('J-01');await hub.getByRole('spinbutton',{name:'Aantal',exact:true}).fill('2');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();await expect(hub).toContainText('2 stuks bij 1 medewerker');
+ await hub.getByRole('button',{name:'Uitgeven',exact:true}).click();await hub.getByRole('combobox',{name:'Medewerker',exact:true}).selectOption('m2');await hub.getByRole('textbox',{name:'Maat',exact:true}).fill('XL');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();await expect(hub).toContainText('3 stuks bij 2 medewerkers');
  await hub.getByRole('button',{name:'Terug naar catalogus',exact:true}).click();await hub.getByRole('button',{name:'Per medewerker',exact:true}).click();
  await hub.getByRole('button',{name:/Oefenmedewerker 01.*2 stuks uitgegeven/}).click();await expect(hub).toContainText('J-01');await expect(hub).not.toContainText('XL');
  await switchTo('employee-1');await hub.getByRole('button',{name:'Materialen en kleding',exact:true}).click();await expect(hub).toContainText('Verkeersjas');await expect(hub).not.toContainText('XL');await expect(hub.getByRole('button',{name:'Catalogus',exact:true})).toHaveCount(0);await hub.getByRole('button',{name:/Verkeersjas/}).click();await hub.getByRole('button',{name:'Ontvangst bevestigen',exact:true}).click();await expect(hub).toContainText('Ontvangen');
