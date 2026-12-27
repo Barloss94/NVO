@@ -21,13 +21,15 @@ for(const width of [390,1440])test('organization: document publication, scoped a
  const hub=page.getByRole('region',{name:'Organisatie en personeelszaken'});
  const switchTo=async id=>{await page.getByLabel('Testaccount').selectOption(id);await expect(page.getByText('Je bekijkt de planning als '+identities.find(i=>i.id===id).label+'.',{exact:true})).toBeVisible();await page.getByRole('button',{name:['admin','planner'].includes(id)?'Organisatie':'Mijn documenten en zaken',exact:true}).click();await expect(hub).toBeVisible();};
  await switchTo('admin');
- await hub.getByRole('button',{name:'Nieuw toevoegen'}).click();await hub.getByLabel('Categorie').selectOption('contract');
+ await hub.getByRole('button',{name:'Nieuw toevoegen'}).click();await hub.getByLabel('Categorie',{exact:true}).selectOption('contract');
  await hub.getByLabel('Ontvanger').selectOption('m1');await hub.getByLabel('Titel').fill('Fictief contract');await hub.getByLabel('Documenttekst').fill('Proeftekst');await hub.getByLabel('Bevestiging',{exact:true}).selectOption('read');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();
  await hub.getByRole('button',{name:'Publiceren',exact:true}).click();await expect(hub).toContainText('Gepubliceerd');
+ await hub.getByRole('button',{name:'Taken',exact:true}).click();await hub.getByRole('button',{name:'Nieuw toevoegen'}).click();await hub.getByLabel('Medewerker',{exact:true}).selectOption('m1');await hub.getByLabel('Naam / omschrijving').fill('Testtaak');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();await expect(hub).toContainText('Testtaak');
  await switchTo('employee-2');await expect(hub).not.toContainText('Fictief contract');
  await switchTo('employee-1');await expect(hub).toContainText('Fictief contract');page.once('dialog',d=>d.accept());await hub.getByRole('button',{name:'Gelezen bevestigen'}).click();await expect(hub).toContainText('Bevestigingen (1)');
+ await hub.getByRole('button',{name:'Taken',exact:true}).click();await expect(hub).toContainText('Testtaak');await hub.getByRole('button',{name:'Afronden',exact:true}).click();await expect(hub).toContainText('Afgerond');
  await hub.getByRole('button',{name:'Declaraties',exact:true}).click();await hub.getByRole('button',{name:'Nieuw toevoegen'}).click();await hub.getByLabel('Bedrag in euro').fill('12.50');await hub.getByLabel('Zakelijke toelichting').fill('Fictieve declaratie');await hub.getByRole('button',{name:'Opslaan',exact:true}).click();await expect(hub).toContainText('Ter beoordeling');
  await switchTo('planner');await expect(hub.getByRole('button',{name:'Declaraties'})).toHaveCount(0);await expect(hub).not.toContainText('Fictief contract');
- await switchTo('admin');await hub.getByRole('button',{name:'Declaraties',exact:true}).click();await hub.getByRole('button',{name:'Goedkeuren',exact:true}).click();await hub.getByRole('button',{name:'Goedkeuren',exact:true}).last().click();await expect(hub).toContainText('Goedgekeurd');
+ await switchTo('admin');await hub.getByRole('button',{name:'Declaraties',exact:true}).click();await hub.getByRole('button',{name:'Goedkeuren',exact:true}).click();await hub.getByRole('button',{name:'Besluit opslaan',exact:true}).click();await expect(hub).toContainText('Goedgekeurd');
  expect(logins).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
 });

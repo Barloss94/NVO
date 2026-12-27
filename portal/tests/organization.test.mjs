@@ -90,8 +90,12 @@ test('service document scope follows actual effective assigned posts; dashboard 
  assert.deepEqual(await ids(one),[post,shift]);assert.deepEqual(await ids(two),[shift]);assert.deepEqual(await ids(co),[post,shift]);assert.deepEqual(await ids(planner),[post,shift]);
  const dashboard=async i=>(await (await call('dashboard',null,i)).json()).organization;
  assert.deepEqual(await dashboard(one),{document:2});assert.deepEqual(await dashboard(two),{document:1});
+ const inbox=async i=>(await (await call('notifications',null,i)).json()).organizationActions;
+ assert.deepEqual(await inbox(one),{document:2});assert.deepEqual(await inbox(two),{document:1});
+ assert.deepEqual((await (await call('planning',null,one)).json()).organizationActions,{document:2});
+
  await mutate('confirm',{id:post,number:1,mode:'read',accepted:true},one);
- assert.deepEqual(await dashboard(one),{document:1});
+ assert.deepEqual(await dashboard(one),{document:1});assert.deepEqual(await inbox(one),{document:1});
  f.planning.assignments=f.planning.assignments.filter(a=>a.employee!=='m1');
  assert.deepEqual(await ids(one),[]);assert.deepEqual(await dashboard(one),{});
  await mutate('confirm',{id:shift,number:1,mode:'read',accepted:true},one,404);

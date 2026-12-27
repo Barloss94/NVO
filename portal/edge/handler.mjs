@@ -1,4 +1,4 @@
-import {organizationEnabled,fetchStaffDirectory} from './demo-organization.mjs';
+import {organizationEnabled,fetchOrganizationContext,organizationActions} from './demo-organization.mjs';
 import {securityEnabled} from './demo-profile-details.mjs';
 import {profileEnabled,profileOperations,profileOperation} from './demo-profile.mjs';
 import {dashboardEnabled,dashboardOperation} from './demo-dashboard.mjs';
@@ -191,14 +191,15 @@ export function makeHandler(env,fetcher=fetch,push){
     const visible=s=>scoped?demoPlanningView(s,identity,now):s;
     const planningResponse=async(s,v)=>{
      const view=visible(s),org=scoped&&organizationEnabled(env);
-     if(org)view.staffDirectory=await fetchStaffDirectory(db,env,user,identity,s,view);
-     return json(200,{version:v,state:view,...(dashboardEnabled(env)?{dashboardEnabled:true}:{}),...(profileEnabled(env)?{profileEnabled:true}:{}),...(org?{organizationEnabled:true}:{})});
+     let actions;if(org){const context=await fetchOrganizationContext(db,env,user,identity,s,view,now);view.staffDirectory=context.directory;actions=context.actions;}
+     return json(200,{version:v,state:view,...(dashboardEnabled(env)?{dashboardEnabled:true}:{}),...(profileEnabled(env)?{profileEnabled:true}:{}),...(org?{organizationEnabled:true,organizationActions:actions}:{})});
     };
     if(operation==='planning')return await planningResponse(state,version);
     if(operation==='notifications'){
      const allowed=await db('rpc/nvo_cms_rate',{method:'POST',body:JSON.stringify({p_key:'nvo-portal-demo-notices:'+user,p_limit:20,p_seconds:60})});
      if(allowed!==true)return json(429,{error:'Meldingen tijdelijk niet bijgewerkt.'});
-     return json(200,{version,notices:notificationView(state,identity)});
+     let orgActions;if(organizationEnabled(env)){const [p]=await db('nvo_portal_demo_profile?user_id=eq.'+encodeURIComponent(user)+'&select=state');orgActions=organizationActions(p?.state??{},state,identity,now);}
+     return json(200,{version,notices:notificationView(state,identity),...(orgActions?{organizationActions:orgActions}:{})});
     }
     let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,32000)));}catch{return json(400,{error:'Ongeldige wijziging.'});}
     if(operation==='planning-export'){

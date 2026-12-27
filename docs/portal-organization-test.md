@@ -45,3 +45,12 @@ Bij dienst-, project- of postspecifieke publicatie en bevestiging is een
 opgeslagen proefplanning vereist. De centrale testfixture gebruikt in alle
 modules dezelfde coördinator. Het aanvullende register is begrensd tot 450 kB
 om ruimte te behouden voor profiel- en noodcontacthistorie.
+
+## Organisatieacties in het bestaande meldingencentrum
+Het bestaande meldingencentrum toont een actuele, rolgebonden telling van
+open personeelsacties, naast de bestaande ongelezen berichten. Direct na een
+handeling en met de bestaande 60-secondenpoll wordt de telling bijgewerkt.
+Acties verwijzen naar het onderdeel waar ze worden afgehandeld; ze worden niet
+als gelezen gemarkeerd. Er gaat geen vertrouwelijke inhoud naar push of e-mail.
+De huidige mobiele/desktoptests controleren documentpublicatie, leesbevestiging,
+taakafhandeling en declaratiebeoordeling.

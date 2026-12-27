@@ -22,10 +22,10 @@ export function staffDirectory(data,roster,i,planning,visible){
  const ids=new Set([i.employeeId,...(visible?.shifts??[]).map(s=>s.coordinator),...(visible?.assignments??[]).map(a=>a.employee)]);
  return roster.filter(p=>staff(p)&&(full||ids.has(p.employeeId))).map(p=>({id:p.employeeId,name:staffName(data,p)}));
 }
-export async function fetchStaffDirectory(db,env,user,i,planning,visible){
+export async function fetchOrganizationContext(db,env,user,i,planning,visible,now){
  const [row]=await db('nvo_portal_demo_profile?user_id=eq.'+encodeURIComponent(user)+'&select=state');
  const registry=await db('nvo_portal_demo_identities?enabled=eq.true&select=id,role,employee_id,enabled');
- return staffDirectory(row?.state??{},registry.map(r=>registeredDemoIdentity(env,r)).filter(Boolean),i,planning,visible);
+ return {directory:staffDirectory(row?.state??{},registry.map(r=>registeredDemoIdentity(env,r)).filter(Boolean),i,planning,visible),actions:organizationActions(row?.state??{},planning,i,now)};
 }
 function scopeValid(s,planning,roster){
  if(!exact(s,'type,id')||typeof s.id!=='string')return false;
@@ -62,7 +62,7 @@ function view(state,data,version,i,roster,planning,now){
   if(planner(i)&&r.kind==='certificate')return [{id:r.id,kind:r.kind,person:r.person,title:r.title,start:r.start,end:r.end,status:r.status,history:[]}];
   return [];
  });
- return {status:200,version,asOf:day(now),manager,planner:planner(i),employee:staff(i)?i.employeeId:null,
+ return {status:200,version,actions:organizationActions(data,planning,i,now),asOf:day(now),manager,planner:planner(i),employee:staff(i)?i.employeeId:null,
   roster:manager||planner(i)?staffDirectory(data,roster,i,planning,planning):[],
   scopes:manager?{projects:planning.projects.map(p=>({id:p.id,name:p.name})),shifts:planning.shifts.map(s=>({id:s.id,name:s.date+' · '+(planning.projects.find(p=>p.id===s.project)?.name??'Dienst')})),posts:planning.shifts.flatMap(s=>shiftPosts(planning,s).map(p=>({id:s.id+':'+p.id,name:s.date+' · '+p.name})))}:null,
   records};
