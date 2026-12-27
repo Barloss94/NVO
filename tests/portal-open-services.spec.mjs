@@ -102,7 +102,7 @@ for(const width of [390,1440])test('A03: open functions, interest and planner se
  await expect(planner.getByRole('heading',{name:'Geïnteresseerde kandidaten (2 personen, 3 interesses)'})).toBeVisible();
  const candidate=planner.getByRole('article').filter({hasText:'Oefenmedewerker 05 · Verkeersregelaar'});
  await candidate.getByRole('button',{name:'Kandidaat inplannen'}).click();
- const form=page.getByRole('heading',{name:'Dienstbezetting'}).locator('..');
+ const form=page.getByRole('region',{name:'Medewerker inplannen',exact:true});
  await expect(form.getByRole('combobox',{name:'Medewerker',exact:true})).toHaveValue('m5');
  await expect(form.getByLabel('Primaire inzetfunctie')).toHaveValue('traffic');
  await form.getByLabel('Type inzet').selectOption('central');

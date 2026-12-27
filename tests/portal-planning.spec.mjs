@@ -162,6 +162,7 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await page.reload();
  await switchTo('planner');
  await expect(page.getByRole('heading',{name:'Dienstbezetting'})).toBeVisible();
+ await page.getByRole('navigation',{name:'Planningonderdelen'}).getByRole('button',{name:'Incidenten',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Incidentmeldingen'})).toBeVisible();
  await page.getByText(/veiligheid · Proefevenement/).click();
  await expect(page.getByText('Fictieve browsertestmelding')).toBeVisible();
