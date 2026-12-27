@@ -3,7 +3,8 @@
 (()=>{function apply(){let v='system';try{v=localStorage.getItem('nvo-motion')||'system'}catch{}document.documentElement.dataset.motion=v;const s=document.querySelector('#nvo-motion');if(s){s.value=v;s.onchange=()=>{try{localStorage.setItem('nvo-motion',s.value)}catch{}document.documentElement.dataset.motion=s.value;document.dispatchEvent(new Event('nvo-motion-change'))}}}apply();document.addEventListener('astro:page-load',apply);document.addEventListener('astro:after-swap',apply)})();
 </script>
 <script>
-// Fetch GSAP only when a below-the-fold animation is actually needed.
+// Only photo cards fade in; headings always remain at their final position.
+// Fetch GSAP only when a below-the-fold card animation is needed.
 type Gsap=typeof import('gsap').gsap;
 let gsap:Gsap|undefined;
 let loading:Promise<Gsap>|undefined;
@@ -12,7 +13,7 @@ let animated:Element[]=[];
 let cycle=0;
 function stop(){
  cycle++;observer?.disconnect();
- if(gsap&&animated.length){gsap.killTweensOf(animated);gsap.set(animated,{clearProps:'transform,opacity'});}
+ if(gsap&&animated.length){gsap.killTweensOf(animated);gsap.set(animated,{clearProps:'opacity'});}
  animated=[];
 }
 async function animate(target:Element,run:number){
@@ -20,7 +21,7 @@ async function animate(target:Element,run:number){
   gsap=await (loading??=import('gsap').then(module=>module.gsap));
   if(run!==cycle||!target.isConnected)return;
   animated.push(target);
-  gsap.fromTo(target,{y:12,opacity:.85},{y:0,opacity:1,duration:.45,ease:'power2.out',clearProps:'transform,opacity'});
+  gsap.fromTo(target,{opacity:.85},{opacity:1,duration:.45,ease:'power2.out',clearProps:'opacity'});
  }catch{loading=undefined;}
 }
 function setup(){
@@ -32,7 +33,7 @@ function setup(){
    if(entry.isIntersecting){observer?.unobserve(entry.target);void animate(entry.target,run);}
   }
  },{threshold:.15});
- document.querySelectorAll('main .nvo-section:not(:first-child) h2,main .nvo-photo-sector').forEach(e=>observer?.observe(e));
+ document.querySelectorAll('main .nvo-photo-sector').forEach(e=>observer?.observe(e));
 }
 document.addEventListener('astro:page-load',setup);
 document.addEventListener('astro:before-swap',stop);

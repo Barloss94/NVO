@@ -22,3 +22,46 @@ if(viewport.width===390){await page.locator('#menu-toggle').click();await expect
 await page.getByRole('navigation',{name:'Footernavigatie'}).getByRole('link',{name:'Werken bij'}).click();await page.locator('main a[href*="/werken-bij/beroepsverkeersregelaar/"]').first().click();await page.getByRole('link',{name:'Bekijk demonstratieformulier'}).click();await expect(page).toHaveURL(/\/werken-bij\/beroepsverkeersregelaar\/#sollicitatie$/);await expect(page.locator('#application-wizard').getByLabel('Functie',{exact:true})).toHaveValue('Beroepsverkeersregelaar');await page.locator('#application-wizard').getByRole('button',{name:'Volgende'}).click();await expect(page.locator('#application-wizard').getByLabel('Naam',{exact:true})).toBeVisible();
 await page.getByLabel('Beweging op de website').selectOption('system');await page.emulateMedia({reducedMotion:'reduce'});await expect.poll(()=>page.locator('html').evaluate(e=>getComputedStyle(e).scrollBehavior)).toBe('auto');expect(errors).toEqual([]);await page.close();
 });}
+
+// A scroll reveal must never move headings, even indirectly through photo cards.
+for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+ test('headings remain stable on scroll '+viewport.width,async({browser})=>{
+  const page=await browser.newPage({viewport,hasTouch:viewport.width===390,reducedMotion:'no-preference'});
+  try{
+   await page.addInitScript(()=>{
+    const seen={headings:0,cards:0,moved:[]};
+    window.__headingMotionCheck=seen;
+    const observe=IntersectionObserver.prototype.observe;
+    IntersectionObserver.prototype.observe=function(target){
+     if(target.matches('main h1,main h2,main h3'))seen.headings++;
+     if(target.matches('main .nvo-photo-sector'))seen.cards++;
+     return observe.call(this,target);
+    };
+    new MutationObserver(records=>{
+     for(const {target} of records){
+      if(!(target instanceof HTMLElement)||!target.matches('main h1,main h2,main h3,main .nvo-photo-sector'))continue;
+      if(target.style.transform&&target.style.transform!=='none')seen.moved.push(target.tagName+': '+target.style.transform);
+     }
+    }).observe(document,{subtree:true,attributes:true,attributeFilter:['style']});
+   });
+   await page.goto(origin+'/over-nvo/');
+   await page.evaluate(()=>document.fonts.ready);
+   const heading=page.locator('main .nvo-section:not(:first-child) h2').first();
+   await expect(heading).toBeVisible();
+   await heading.scrollIntoViewIfNeeded();
+   await page.waitForTimeout(850);
+   expect(await page.evaluate(()=>window.__headingMotionCheck)).toMatchObject({headings:0,moved:[]});
+   await expect(heading).toHaveCSS('transform','none');
+   await page.goto(origin+'/');
+   const card=page.locator('main .nvo-photo-sector').first();
+   await expect(card).toBeVisible();
+   await card.scrollIntoViewIfNeeded();
+   await expect.poll(()=>page.evaluate(()=>window.__headingMotionCheck.cards)).toBeGreaterThan(0);
+   await page.waitForTimeout(850);
+   expect(await page.evaluate(()=>window.__headingMotionCheck)).toMatchObject({headings:0,moved:[]});
+   await expect(card).toHaveCSS('transform','none');
+   await page.getByLabel('Beweging op de website').selectOption('reduce');
+   await expect(page.locator('html')).toHaveAttribute('data-motion','reduce');
+  }finally{await page.close();}
+ });
+}
