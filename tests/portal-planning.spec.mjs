@@ -166,6 +166,7 @@ for(const width of [390,1440])test('Planning roles, post assignment and navigati
  await expect(page.getByRole('heading',{name:'Incidentmeldingen'})).toBeVisible();
  await page.getByText(/veiligheid · Proefevenement/).click();
  await expect(page.getByText('Fictieve browsertestmelding')).toBeVisible();
+ await page.getByRole('navigation',{name:'Planningonderdelen'}).getByRole('button',{name:'Medewerkers inplannen',exact:true}).click();
  await expect(page.getByText('Vaste / meerdere posten · 02 – Parkeerterrein')).toBeVisible();
  await page.getByRole('button',{name:'Inhuurregister',exact:true}).click();
  const historyPartner=page.getByTestId('inhuurpartner-'+partnerId);
