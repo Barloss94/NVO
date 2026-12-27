@@ -318,6 +318,7 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
   const target=role==='planner'?'portal-planner-navigation':destination==='availability'?'portal-workforce':destination==='open-services'?'portal-open-services':'portal-duty-content';
   window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>document.getElementById(target)?.scrollIntoView({block:'start'})));
  }}/>}
+ {state&&identity&&(identity.employeeId||state.workforce?.notificationsVersion)&&<details className="portal-settings-disclosure"><summary>Meldingsinstellingen</summary><PortalPushControls key={identity.id} call={call} identity={identity} general={!!state.workforce?.notificationsVersion}/></details>}
  {state&&role!=='planner'&&<AttendanceReminders state={state} employee={role==='coordinator'?coordinator:employee}/>}
  {state&&role!=='planner'&&<OutstandingAttendance state={state} employee={role==='coordinator'?coordinator:employee}/>}
  {dashboardAvailable&&state&&identity&&<PersonalDashboard state={state} identity={identity} active={showDashboard} reloadKey={dashboardRefresh} call={call} onNavigate={dashboardNavigate} onTheme={theme=>onTheme?.(theme)}/>}
@@ -354,6 +355,5 @@ export default function PortalPlanning({call,identity,onTheme}:{call:Call;identi
  {state?.openServices&&role!=='planner'&&<div id="portal-open-services"><EmployeeOpenServices state={state} busy={busy} save={save}/></div>}
  {state?.deployment&&role!=='planner'&&<div id="portal-own-functions"><OwnDeployment state={state} employee={identity?.employeeId??employee}/></div>}
  </>}
- {state&&identity&&(identity.employeeId||state.workforce?.notificationsVersion)&&<PortalPushControls key={identity.id} call={call} identity={identity} general={!!state.workforce?.notificationsVersion}/>}
  </div></section></StaffDirectoryContext.Provider>
 }

@@ -22,7 +22,9 @@ jobs:
       - run: npm run check
       - name: Build isolated demo for browser verification
         if: github.ref == 'refs/heads/feature/personnel-planning-a'
-        run: NVO_PAGES_DEMO=true npm run build
+        run: |
+          NVO_PAGES_DEMO=true npm run build
+          node scripts/prepare-pages-demo.mjs
       - if: github.ref == 'refs/heads/feature/personnel-planning-a'
         run: npm install --no-save --no-audit --no-fund @playwright/test@1.66.1
       - if: github.ref == 'refs/heads/feature/personnel-planning-a'

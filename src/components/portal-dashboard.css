@@ -101,3 +101,9 @@ body:has(.nvo-portal-page){padding-bottom:0;background:#f4f7f9;}
 .portal-dashboard-widget .nvo-button{justify-self:start;margin-top:5px;}
 .portal-dashboard-widget[data-widget="next-duty"]{border-top:3px solid var(--portal-accent);}
 .portal-dashboard-widget[data-widget="next-duty"] .nvo-button{background:#007b80;color:#fff;border-color:#007b80;}
+
+.portal-demo-notice{margin:0;padding:5px 16px;text-align:center;background:#204555;color:#fff;font-size:.73rem;line-height:1.45;}
+
+.portal-settings-disclosure{background:var(--portal-card);border:1px solid var(--portal-border);border-radius:9px;padding:0 12px;}
+.portal-settings-disclosure summary{display:list-item;cursor:pointer;min-height:44px;padding:10px 0;font-size:.84rem;font-weight:650;color:var(--portal-muted);}
+.portal-app .portal-settings-disclosure .nvo-card{border:0;box-shadow:none;padding:0 0 14px;}
