@@ -25,7 +25,13 @@ for(const width of [390,1440])test('B01: dashboard personalization, role separat
  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
  const dash=page.getByRole('region',{name:'Persoonlijk dashboard',exact:true});
  const switchTo=async id=>{await page.getByLabel('Testaccount').selectOption(id);await expect(page.getByText('Je bekijkt de planning als '+identities.find(i=>i.id===id).label+'.',{exact:true})).toBeVisible();await expect(dash.getByRole('button',{name:'Dashboard aanpassen'})).toBeEnabled();};
- await expect(dash).toBeVisible();await switchTo('employee-1');
+ await expect(dash).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Account en website'})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Hoofdnavigatie'})).toHaveCount(0);
+ await expect(page.locator('.mobile-actions')).toHaveCount(0);
+ await expect(page.getByRole('navigation',{name:'Portaalonderdelen'})).toHaveCSS('position',width<901?'fixed':'static');
+ await expect(page.locator('.portal-sidebar')).toHaveCSS('position',width<901?'static':'sticky');
+ await switchTo('employee-1');
  await expect(dash.getByRole('article',{name:'Eerstvolgende dienst'})).toContainText('Proefevenement Haarlem');
  await expect(page.getByRole('region',{name:'Meldingencentrum'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Medewerkers inplannen',exact:true})).toHaveCount(0);
@@ -46,6 +52,8 @@ for(const width of [390,1440])test('B01: dashboard personalization, role separat
  expect(cards[0]).toBe('Open diensten');
  await dash.getByRole('button',{name:'Bekijk dienst',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Mijn diensten',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Mijn werk',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Planningonderdelen'})).toHaveCount(0);
  await expect(dash).toHaveCount(0);
  await page.getByRole('button',{name:'Persoonlijk dashboard',exact:true}).click();
  await expect(dash).toBeVisible();
@@ -70,6 +78,9 @@ for(const width of [390,1440])test('B01: dashboard personalization, role separat
  await switchTo('planner');await expect(dash.getByRole('article',{name:'Eerstvolgende dienst'})).toHaveCount(0);
  await page.getByRole('button',{name:'Planning en beheer',exact:true}).click();
  await expect(page.getByRole('button',{name:'Medewerkers inplannen',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Planningonderdelen'})).toBeVisible();
+ await page.getByRole('navigation',{name:'Planningonderdelen'}).getByRole('button',{name:'Open diensten',exact:true}).click();
+ await expect(page.getByRole('region',{name:'Open diensten beheren'})).toBeVisible();
  expect(logins).toBe(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+2);
 });
