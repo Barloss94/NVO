@@ -1,0 +1,31 @@
+[Unit]
+Description=NVO demo malware scanner adapter (loopback only)
+After=clamav-daemon.service
+Wants=clamav-daemon.service
+
+[Service]
+Type=simple
+User=nvo-scanner
+Group=nvo-scanner
+SupplementaryGroups=clamav
+EnvironmentFile=/etc/nvo-scanner/scanner.env
+ExecStart=/usr/bin/python3 -I /opt/nvo-scanner/server.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+TasksMax=32
+MemoryMax=160M
+
+[Install]
+WantedBy=multi-user.target
