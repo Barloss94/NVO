@@ -15,34 +15,42 @@ import {initialOpenServices,normalizeOpenServices,openServiceCommands,applyOpenS
 import {personnelCommands,initialPersonnelRequests,normalizePersonnelRequests,applyPersonnelCommand} from '../../src/lib/portal/personnel-requests.mjs';
 import {hoursCommands,initialHours,applyHoursCommand,enforceHoursIntegrity} from '../../src/lib/portal/work-hours.mjs';
 import {enforceWorkTimeTransition} from '../../src/lib/portal/work-time-rules.mjs';
-import {uploadContext,canRelease} from '../../src/lib/portal/model.mjs';
+import {uploadContext} from '../../src/lib/portal/model.mjs';
 const origin='https://barloss94.github.io';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type,x-nvo-test-session,x-nvo-demo-identity','Vary':'Origin'};
 const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-const max=5*1024*1024, bucket='nvo-portal-demo-quarantine';
+export const MAX_UPLOAD_BYTES=25*1024*1024;
+const max=MAX_UPLOAD_BYTES, bucket='nvo-portal-demo-quarantine';
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
 export async function boundedBytes(req,limit=max){
+ const declared=req.headers.get('content-length');
+ if(declared!==null&&(!/^[0-9]+$/.test(declared)||Number(declared)>limit))throw Error('Bestand te groot');
  const reader=req.body?.getReader();if(!reader)throw Error('Geen bestand');
  const parts=[];let size=0;
  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Bestand te groot');}parts.push(value);}
  if(!size)throw Error('Leeg bestand');
- return new Uint8Array(await new Blob(parts).arrayBuffer());
+ if(declared!==null&&Number(declared)!==size)throw Error('Onvolledig bestand');
+ const bytes=new Uint8Array(size);let offset=0;
+ for(const part of parts){bytes.set(part,offset);offset+=part.length;}
+ return bytes;
 }
 export function validFile(name,b){
+ if(!b.length||b.length>max)return false;
  const ext=name.split('.').at(-1)?.toLowerCase();
  const txt=new TextDecoder().decode(b.slice(0,8));
  if(ext==='pdf')return txt.startsWith('%PDF-');
  if(ext==='png')return [137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);
  if(['jpg','jpeg'].includes(ext))return b[0]===255&&b[1]===216&&b[2]===255;
- if(ext==='txt'){try{return !new TextDecoder('utf-8',{fatal:true}).decode(b).includes('\0');}catch{return false;}}
+ if(ext==='txt'){try{const decoder=new TextDecoder('utf-8',{fatal:true});for(let i=0;i<b.length;i+=65536){if(decoder.decode(b.subarray(i,i+65536),{stream:true}).includes('\0'))return false;}return !decoder.decode().includes('\0');}catch{return false;}}
  return false;
 }
 export async function scanBytes(env,bytes,digest,fetcher=fetch){
+ if(!bytes.length||bytes.length>max)return 'error';
  if(env.NVO_PORTAL_SCAN_MODE!=='scanner')return 'waiting';
  try{
   const url=new URL(env.NVO_PORTAL_SCANNER_URL);
-  if(url.protocol!=='https:'||url.username||url.password||!env.NVO_PORTAL_SCANNER_TOKEN)return 'error';
-  const r=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.NVO_PORTAL_SCANNER_TOKEN,'Content-Type':'application/octet-stream','X-NVO-SHA256':digest},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});
+  if(url.protocol!=='https:'||url.username||url.password||typeof env.NVO_PORTAL_SCANNER_TOKEN!=='string'||env.NVO_PORTAL_SCANNER_TOKEN.length<32)return 'error';
+  const r=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.NVO_PORTAL_SCANNER_TOKEN,'Content-Type':'application/octet-stream','X-NVO-SHA256':digest},body:bytes,redirect:'error',signal:AbortSignal.timeout(65000)});
   if(!r.ok)return 'error';const d=await r.json();
   return d.sha256===digest&&['clean','blocked'].includes(d.status)?d.status:'error';
  }catch{return 'error';}
@@ -55,7 +63,7 @@ export function makeHandler(env,fetcher=fetch,push){
   if(!r.ok)throw Error('Database niet beschikbaar');return r.status===204?null:await r.json().catch(()=>null);
  };
  const pathFor=(user,id)=>user+'/'+id;
- const store=(path,options={})=>fetcher(api+'/storage/v1/object/'+bucket+'/'+path,{...options,headers:{...auth,...options.headers},redirect:'error',signal:AbortSignal.timeout(15000)});
+ const store=(path,options={})=>fetcher(api+'/storage/v1/object/'+bucket+'/'+path,{...options,headers:{...auth,...options.headers},redirect:'error',signal:AbortSignal.timeout(40000)});
  const pushService=makeDemoPush(env,db,push);
  return async req=>{
   const operationPath=new URL(req.url).pathname.split('/').at(-1);
@@ -278,7 +286,7 @@ export function makeHandler(env,fetcher=fetch,push){
    }catch(e){await store(path,{method:'DELETE'}).catch(()=>{});throw e;}
    const scan=await scanBytes(env,bytes,fileHash,fetcher);
    if(scan!=='waiting')await db(queryUploads+'&id=eq.'+id,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({scan_status:scan})});
-   return json(201,{id,scan_status:scan,releaseEligible:canRelease({mode:env.NVO_PORTAL_SCAN_MODE,scan,reviewRequired:context.review,approved:false})});
+   return json(201,{id,scan_status:scan,releaseEligible:false});
   }catch{return json(400,{error:'De aanvraag is niet uitgevoerd. Controleer het bestand en probeer opnieuw.'});}
  };
 }
