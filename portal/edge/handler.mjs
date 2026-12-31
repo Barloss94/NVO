@@ -56,6 +56,25 @@ export async function scanBytes(env,bytes,digest,fetcher=fetch){
   return d.sha256===digest&&['clean','blocked'].includes(d.status)?d.status:'error';
  }catch{return 'error';}
 }
+// Avoid buffering a 25 MiB Storage response twice in an Edge isolate. The VPS
+// verifies the actual streamed bytes against the original SHA-256 before scanning.
+export async function scanStoredObject(env,object,expected,digest,fetcher=fetch){
+ if(!object.ok||!object.body||!Number.isInteger(expected)||expected<1||expected>max||typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)||env.NVO_PORTAL_SCAN_MODE!=='scanner')return 'error';
+ const declared=object.headers.get('content-length'),encoding=object.headers.get('content-encoding');
+ if((declared!==null&&(!/^[0-9]+$/.test(declared)||Number(declared)!==expected))||(encoding&&encoding.toLowerCase()!=='identity')){await object.body.cancel().catch(()=>{});return 'error';}
+ try{
+  const url=new URL(env.NVO_PORTAL_SCANNER_URL);
+  if(url.protocol!=='https:'||url.username||url.password||typeof env.NVO_PORTAL_SCANNER_TOKEN!=='string'||env.NVO_PORTAL_SCANNER_TOKEN.length<32)return 'error';
+  let count=0,complete=false;
+  const body=object.body.pipeThrough(new TransformStream({
+   transform(chunk,controller){count+=chunk.byteLength;if(count>expected)throw Error('Storage size mismatch');controller.enqueue(chunk);},
+   flush(){if(count!==expected)throw Error('Storage size mismatch');complete=true;}
+  }));
+  const r=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.NVO_PORTAL_SCANNER_TOKEN,'Content-Type':'application/octet-stream','Content-Length':String(expected),'X-NVO-SHA256':digest},body,duplex:'half',redirect:'error',signal:AbortSignal.timeout(65000)});
+  if(!r.ok||!complete)return 'error';const d=await r.json();
+  return d.sha256===digest&&['clean','blocked'].includes(d.status)?d.status:'error';
+ }catch{return 'error';}
+}
 export function makeHandler(env,fetcher=fetch,push){
  const api=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  const auth={apikey:key,Authorization:'Bearer '+key};
@@ -70,7 +89,7 @@ export function makeHandler(env,fetcher=fetch,push){
   const operationPath=new URL(req.url).pathname.split('/').at(-1);
   if(operationPath==='onboarding-scan-job'){
    const jobEnv=env.NVO_PORTAL_SCAN_MODE==='scanner'&&req.method==='POST'&&/^[a-f0-9]{64}$/.test(req.headers.get('x-nvo-onboarding-job')||'')?await onboardingEnvironment(env,db):env;
-   const r=await onboardingJob({env:jobEnv,req,db,store,boundedBytes,hash,scanBytes:(e,b,d)=>scanBytes(e,b,d,fetcher)});return json(r.status,r.body);
+   const r=await onboardingJob({env:jobEnv,req,db,store,hash,scanStoredObject:(e,o,n,d)=>scanStoredObject(e,o,n,d,fetcher)});return json(r.status,r.body);
   }
   if(operationPath==='reminder-job'){
    if(req.method!=='POST'||!demoIdentitiesEnabled(env))return json(403,{error:'Niet toegestaan.'});

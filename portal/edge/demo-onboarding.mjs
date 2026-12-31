@@ -99,7 +99,7 @@ export async function onboardingOperation({env,identity,user,operation,req,db,st
 
 // Protected scheduled job: a single database lease and exactly one object per invocation.
 // The worker never returns document data, secret values or hashes to callers.
-export async function onboardingJob({env,req,db,store,boundedBytes,hash,scanBytes}){
+export async function onboardingJob({env,req,db,store,hash,scanStoredObject}){
  if(!onboardingEnabled(env)||env.NVO_PORTAL_SCAN_MODE!=='scanner')return fail(503,'Scanwachtrij niet actief.');
  const ticket=req.headers.get('x-nvo-onboarding-job');
  if(req.method!=='POST'||!validKey(ticket))return fail(403,'Niet toegestaan.');
@@ -112,13 +112,10 @@ export async function onboardingJob({env,req,db,store,boundedBytes,hash,scanByte
   let scan='error';
   try{
    if(uuid(f.id)&&uuid(f.user_id)&&f.lease_token===lease){
-    const object=await store(pathFor(f.user_id,f.id),{method:'GET'});
+    const object=await store(pathFor(f.user_id,f.id),{method:'GET',headers:{'Accept-Encoding':'identity'}});
     if(object.ok){
-     const bytes=await boundedBytes(object);
-     if(bytes.length===f.bytes&&await hash(bytes)===f.sha256){
-      const response=await scanBytes(env,bytes,f.sha256);
-      if(response==='clean'||response==='blocked')scan=response;
-     }
+     const response=await scanStoredObject(env,object,f.bytes,f.sha256);
+     if(response==='clean'||response==='blocked')scan=response;
     }
    }
   }catch{}

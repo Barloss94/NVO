@@ -16,8 +16,7 @@ bestand inhoudelijk juist, veilig in iedere context of formeel goedgekeurd is.
 - Opgeslagen bestanden blijven in de bestaande private quarantaine; de database bewaart
   de wachtrij onafhankelijk van de geopende browser. Onverzonden bestanden moeten na
   het sluiten van de pagina opnieuw geselecteerd worden.
-- De werktaak verwerkt één bestand tegelijk, verifieert de originele SHA-256 en gebruikt
-  de HTTPS-scanner. Bij storing maximaal vijf pogingen, pauzes 30 sec, 2, 5 en 15 minuten.
+- De werktaak verwerkt één bestand tegelijk en streamt het quarantaineobject direct naar de HTTPS-scanner (geen tweede volledige buffer in de Edge-functie). De oorspronkelijke grootte en SHA-256 worden gecontroleerd; de VPS moet de volledige inhoud ontvangen en de verwachte hash teruggeven. Bij storing maximaal vijf pogingen, pauzes 30 sec, 2, 5 en 15 minuten.
 - Een definitieve scanfout kan handmatig opnieuw worden ingepland. Geblokkeerde
   bestanden kunnen nooit worden goedgekeurd of vrijgegeven.
 - Alleen een schoon document kan een aparte fictieve beoordeling krijgen. Er is
