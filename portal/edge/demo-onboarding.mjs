@@ -1,6 +1,7 @@
 // Isolated demo dossiers; no personnel account, payroll record or production release.
 export const onboardingRoles=['verkeersregelaar','coordinator','planner','management','brl','overig'];
-export const onboardingCategories=['contract','aanstelpas','certificaat','rijbewijs','opleiding','overig'];
+import {onboardingCategories} from '../../src/lib/portal/onboarding-documents.mjs';
+export {onboardingCategories};
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 const clean=(v,max)=>typeof v==='string'&&v===v.trim()&&v.length>=1&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
 const fieldList='id,dossier_id,name,category,bytes,created_at,scan_status,attempts,next_attempt_at,review_status,reviewed_at';
@@ -125,3 +126,4 @@ export async function onboardingJob({env,req,db,store,boundedBytes,hash,scanByte
   return saved?result(200,{processed:true,status:saved.scan_status}):fail(409,'Scanlease verlopen.');
  }catch{return fail(503,'Scanwachtrij tijdelijk niet beschikbaar.');}
 }
+

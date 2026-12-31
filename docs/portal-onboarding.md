@@ -11,7 +11,7 @@ bestand inhoudelijk juist, veilig in iedere context of formeel goedgekeurd is.
 - Organisatie → Medewerkers aanmaken → Nieuwe medewerker.
 - Kies een fictieve naam, functie en meerdere PDF/PNG/JPG/TXT-bestanden.
 - Per bestand maximaal 25 MiB (26.214.400 bytes). De limiet geldt niet voor de gezamenlijke selectie.
-- Kies per bestand een documentcategorie. Dit is nog geen verplichte documentenlijst per functie.
+- Kies documenten direct in de juiste categorie: VKR-pas, VCA-certificaat, arbeidsovereenkomst, rijbewijs, opleidingsbewijs, BRL-kwalificatiebewijs, algemeen certificaat of overig. Voor VKR-pas en rijbewijs zijn voorzijde, achterzijde en beide zijden in één bestand afzonderlijke uploadvelden en opgeslagen categorieën. Oude documenten zonder zijde blijven intact. Dit is nog geen verplichte documentenlijst per functie.
 - Eén actie maakt het conceptdossier aan en verstuurt de geselecteerde bestanden afzonderlijk.
 - Opgeslagen bestanden blijven in de bestaande private quarantaine; de database bewaart
   de wachtrij onafhankelijk van de geopende browser. Onverzonden bestanden moeten na
@@ -30,7 +30,7 @@ bestand inhoudelijk juist, veilig in iedere context of formeel goedgekeurd is.
 1. Controleer in een geïsoleerde demo-database de bestaande quarantainebucket:
    private, 26.214.400 bytes, application/octet-stream, geen directe leesrechten.
    Verifieer de bestaande demo-identiteiten en werkende HTTPS-scanner.
-2. Pas `portal/db/demo-onboarding.sql` alleen toe na inspectie en back-up.
+2. Pas `portal/db/demo-onboarding.sql` en daarna `portal/db/demo-onboarding-categories.sql` alleen toe na inspectie en back-up.
    Test RLS, RPC-rechten, gelijktijdige claims en leaseverval.
 3. Pas `portal/db/demo-onboarding-worker-auth.sql` toe. De databasevlag staat
    standaard uit. De scheduler geeft alleen voor werkelijk wachtend werk een
@@ -76,3 +76,4 @@ automatisch. Voeg vóór gebruik met echte gegevens onder meer bewaartermijnen,
 verwijdering/opruiming van quarantaine, echte documentrechten, een gecontroleerde
 vrijgavestroom, verplichte documenten per functie, auditregistratie, monitoring,
 beschikbaarheidsafspraken en de bedrijfsprocedures toe. Geen formele normaftekening.
+

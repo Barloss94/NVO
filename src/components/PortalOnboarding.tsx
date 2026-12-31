@@ -1,13 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {AlertTriangle,ArrowLeft,CheckCircle2,FileText,Plus,RefreshCw,ShieldCheck,UploadCloud,X} from 'lucide-react';
 import {onboardingFileError as fileError,selectOnboardingFiles} from '../lib/portal/onboarding-files.mjs';
+import {onboardingCategoryLabels as categories,onboardingDocumentGroups,onboardingNewCategories} from '../lib/portal/onboarding-documents.mjs';
 
 type Call=(path:string,opts?:RequestInit)=>Promise<any>;
 type Dossier={id:string;name:string;role:string;created_at:string};
 type SavedFile={id:string;dossier_id:string;name:string;category:string;bytes:number;created_at:string;scan_status:string;attempts:number;next_attempt_at:string;review_status:string;reviewed_at:string|null};
 type QueueFile={id:string;file:File;category:string;state:'ready'|'uploading'|'failed'|'stored';error?:string;retry?:boolean};
 const roles:Record<string,string>={verkeersregelaar:'Verkeersregelaar',coordinator:'Coördinator',planner:'Planner',management:'Management',brl:'BRL-inzet',overig:'Overig'};
-const categories:Record<string,string>={contract:'Arbeidsovereenkomst',aanstelpas:'Aanstelpas',certificaat:'Certificaat (VCA, BRL, overig)',rijbewijs:'Rijbewijs',opleiding:'Opleidingsbewijs',overig:'Overig document'};
 const statuses:Record<string,string>={uploading:'Upload nog in verwerking',upload_error:'Upload niet voltooid',waiting:'In scanwachtrij',scanning:'Wordt gescand',clean:'Malwarescan schoon',blocked:'Geblokkeerd',error:'Scan niet beschikbaar'};
 const field='block w-full border border-nvo-steel rounded-lg p-2.5 bg-white text-nvo-navy',btn='nvo-button nvo-button--outline',primary='nvo-button nvo-button--primary';
 const sizeLabel=(bytes:number)=>bytes<1024?bytes+' B':bytes<1024*1024?(bytes/1024).toFixed(1)+' KiB':(bytes/1024/1024).toFixed(2)+' MiB';
@@ -18,7 +18,7 @@ export default function PortalOnboarding({call,onEditing}:{call:Call;onEditing?:
  const [dossiers,setDossiers]=useState<Dossier[]>([]),[saved,setSaved]=useState<SavedFile[]>([]),[configured,setConfigured]=useState(false);
  const [active,setActive]=useState(''),[creating,setCreating]=useState(false),[draftId,setDraftId]=useState(''),[name,setName]=useState(''),[role,setRole]=useState('verkeersregelaar');
  const [queue,setQueue]=useState<QueueFile[]>([]),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [rejectedFiles,setRejectedFiles]=useState<{name:string;reason:string}[]>([]);
+ const [rejectedFiles,setRejectedFiles]=useState<Record<string,{name:string;reason:string}[]>>({});
  const mounted=useRef(false),running=useRef(false),controller=useRef<AbortController|null>(null),refreshId=useRef(0),callRef=useRef(call);callRef.current=call;
  const refresh=async(signal?:AbortSignal)=>{
   const seq=++refreshId.current;
@@ -43,14 +43,15 @@ export default function PortalOnboarding({call,onEditing}:{call:Call;onEditing?:
  const dirty=busy||creating||queue.some(q=>q.state!=='stored');
  useEffect(()=>{onEditing?.(dirty);return()=>onEditing?.(false);},[dirty,onEditing]);
  const setItem=(id:string,changes:Partial<QueueFile>)=>{if(mounted.current)setQueue(old=>old.map(q=>q.id===id?{...q,...changes}:q));};
- const resetLocal=()=>{setQueue([]);setRejectedFiles([]);setConsent(false);setError('');setNotice('');};
+ const resetLocal=()=>{setQueue([]);setRejectedFiles({});setConsent(false);setError('');setNotice('');};
  const back=()=>{if(busy)return;if(dirty&&!window.confirm('Niet-geüploade bestanden verlaten? Opgeslagen bestanden blijven in het dossier.'))return;resetLocal();setCreating(false);setActive('');};
  const start=()=>{resetLocal();setDraftId(crypto.randomUUID());setName('');setRole('verkeersregelaar');setCreating(true);setActive('');};
- const addFiles=(incoming:File[])=>{
+ const addFiles=(incoming:File[],category:string)=>{
+  if(!onboardingNewCategories.includes(category))return;
   const count=files.length+queue.filter(q=>q.state!=='stored'&&!files.some(f=>f.id===q.id)).length;
   const {accepted,rejected}=selectOnboardingFiles(incoming,count);
-  const valid:QueueFile[]=accepted.map(file=>({id:crypto.randomUUID(),file,category:'overig',state:'ready'}));
-  setQueue(old=>[...old,...valid]);setRejectedFiles(rejected);setError('');
+  const valid:QueueFile[]=accepted.map(file=>({id:crypto.randomUUID(),file,category,state:'ready'}));
+  setQueue(old=>[...old,...valid]);setRejectedFiles(old=>({...old,[category]:rejected}));setError('');
  };
  const upload=async()=>{
   if(running.current||!consent||(!creating&&!queue.some(q=>q.state!=='stored')))return;
@@ -100,6 +101,10 @@ export default function PortalOnboarding({call,onEditing}:{call:Call;onEditing?:
   try{await callRef.current('onboarding-review',{...body({dossier:active,id:f.id,decision,fictional:true}),signal:c.signal});if(mounted.current&&!c.signal.aborted){setNotice('Proefbeoordeling opgeslagen.');await refresh(c.signal);}}
   catch(e){if(mounted.current&&!c.signal.aborted)setError(errorText(e));}finally{running.current=false;if(mounted.current&&!c.signal.aborted)setBusy(false);}
  };
+ const renderQueueFile=(q:QueueFile)=><div key={q.id} className="border rounded-lg p-2 grid gap-2 min-w-0">
+  <div className="flex items-start gap-2"><FileText size={17} className="shrink-0"/><div className="min-w-0 flex-1"><strong className="block break-all">{q.file.name}</strong><small className="block">{categories[q.category]??q.category} · {sizeLabel(q.file.size)} · {q.state==='uploading'?'Wordt geüpload':q.state==='failed'?'Niet voltooid':q.state==='stored'?'Opgeslagen':'Klaar voor upload'}</small></div><button type="button" className={btn} disabled={busy} aria-label={'Verwijder '+q.file.name+' uit '+(categories[q.category]??q.category)} onClick={()=>setQueue(old=>old.filter(x=>x.id!==q.id))}><X size={15}/></button></div>
+  {q.error&&<p role="alert">{q.error}</p>}
+ </div>;
  if(loading)return <p role="status">Personeelsintake ophalen…</p>;
  return <div className="grid gap-4">
   <div className="portal-section-heading"><div><h3 className="text-xl">{creating?'Nieuwe medewerker':dossier?.name??'Medewerkers aanmaken'}</h3>{dossier&&<p className="portal-muted">{roles[dossier.role]} · conceptdossier</p>}</div><div className="flex flex-wrap gap-2">
@@ -114,13 +119,31 @@ export default function PortalOnboarding({call,onEditing}:{call:Call;onEditing?:
   </>:<>
    {creating&&<div className="grid gap-3 md:grid-cols-2"><label>Fictieve naam<input className={field} value={name} onChange={e=>setName(e.target.value)} maxLength={100} disabled={busy} required placeholder="Oefenmedewerker"/></label><label>Functie<select className={field} disabled={busy} value={role} onChange={e=>setRole(e.target.value)}>{Object.entries(roles).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label></div>}
    <div className="border rounded-lg p-3 grid gap-3"><h4 className="font-semibold flex items-center gap-2"><UploadCloud size={19}/> Documenten in één keer toevoegen</h4>
-    <label>Selecteer een of meer fictieve bestanden (PDF, PNG, JPG, TXT; maximaal 25 MiB per bestand)<input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.txt" disabled={busy} className="block max-w-full" onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value='';}}/></label>
-    {rejectedFiles.length>0&&<div role="alert" className="rounded-lg border border-amber-500 p-3 bg-amber-500/10 grid gap-2 min-w-0">
-     <div className="flex items-start gap-2"><AlertTriangle size={19} className="shrink-0" aria-hidden="true"/><strong className="flex-1">{rejectedFiles.length===1?'Bestand niet toegevoegd':rejectedFiles.length+' bestanden niet toegevoegd'}</strong><button type="button" className={btn} aria-label="Melding over geweigerde bestanden sluiten" onClick={()=>setRejectedFiles([])}><X size={15}/></button></div>
-     <ul className="grid gap-2">{rejectedFiles.map((f,i)=><li key={i} className="min-w-0"><strong className="block break-all">{f.name}</strong><span className="block text-sm">{f.reason}</span></li>)}</ul>
-     {queue.length>0&&<p className="text-sm">De overige geselecteerde bestanden blijven klaar voor upload.</p>}
-    </div>}
-    {queue.map(q=><div key={q.id} className="border rounded-lg p-3 grid gap-2 min-w-0"><div className="flex items-start gap-2"><FileText size={18} className="shrink-0"/><div className="min-w-0 flex-1"><strong className="break-all">{q.file.name}</strong><small className="block">{sizeLabel(q.file.size)} · {q.state==='uploading'?'Wordt geüpload':q.state==='failed'?'Niet voltooid':q.state==='stored'?'Opgeslagen':'Klaar voor upload'}</small></div><button type="button" className={btn} disabled={busy} aria-label={'Verwijder '+q.file.name} onClick={()=>setQueue(old=>old.filter(x=>x.id!==q.id))}><X size={15}/></button></div><label>Documentcategorie<select className={field} value={q.category} disabled={busy||q.retry||q.state==='failed'} onChange={e=>setItem(q.id,{category:e.target.value})}>{Object.entries(categories).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>{q.error&&<p role="alert">{q.error}</p>}</div>)}
+    <p className="text-sm">Selecteer fictieve bestanden per documenttype (PDF, PNG, JPG, TXT; maximaal 25 MiB per bestand). Alle geselecteerde bestanden worden met één actie geüpload.</p>
+    <div className="grid gap-3 md:grid-cols-2">
+     {onboardingDocumentGroups.map(group=><section key={group.id} aria-label={group.label} className={'border rounded-lg p-3 grid gap-2 min-w-0 '+(group.fields.length>1?'md:col-span-2':'')}>
+      <h5 className="font-semibold">{group.label}</h5>
+      {group.fields.length>1&&<p className="text-sm portal-muted">Kies de voor- en achterzijde apart, of één bestand met beide zijden.</p>}
+      <div className={'grid gap-3 min-w-0 '+(group.fields.length>1?'lg:grid-cols-3':'')}>
+       {group.fields.map(slot=>{
+        const chosen=queue.filter(q=>q.category===slot.id),rejected=rejectedFiles[slot.id]??[],stored=files.filter(f=>f.category===slot.id).length;
+        const label=group.fields.length>1?group.label+' – '+slot.label:group.label;
+        return <div key={slot.id} className="grid gap-2 min-w-0 content-start">
+         <label className="block min-w-0"><span className="block text-sm font-medium">{slot.label}</span><input type="file" multiple={slot.multiple} accept=".pdf,.png,.jpg,.jpeg,.txt" aria-label={'Upload '+label} disabled={busy} className="block w-full max-w-full" onChange={e=>{addFiles(Array.from(e.target.files??[]),slot.id);e.target.value='';}}/></label>
+         {stored>0&&<small className="portal-muted">{stored} bestand(en) geregistreerd in dit dossier</small>}
+         {rejected.length>0&&<div role="alert" className="rounded-lg border border-amber-500 p-3 bg-amber-500/10 grid gap-2 min-w-0">
+          <div className="flex items-start gap-2"><AlertTriangle size={19} className="shrink-0" aria-hidden="true"/><strong className="flex-1">{rejected.length===1?'Bestand niet toegevoegd':rejected.length+' bestanden niet toegevoegd'}</strong><button type="button" className={btn} aria-label={'Melding sluiten: '+label} onClick={()=>setRejectedFiles(old=>({...old,[slot.id]:[]}))}><X size={15}/></button></div>
+          <ul className="grid gap-2">{rejected.map((f,i)=><li key={i} className="min-w-0"><strong className="block break-all">{f.name}</strong><span className="block text-sm">{f.reason}</span></li>)}</ul>
+          {queue.length>0&&<p className="text-sm">De overige geselecteerde bestanden blijven klaar voor upload.</p>}
+         </div>}
+         {chosen.map(renderQueueFile)}
+        </div>;
+       })}
+      </div>
+     </section>)}
+    </div>
+    {queue.filter(q=>!onboardingNewCategories.includes(q.category)).map(renderQueueFile)}
+    {queue.length>0&&<p role="status">{queue.length} bestand(en) in de uploadlijst.</p>}
     <label className="flex items-start gap-2"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> Ik gebruik uitsluitend fictieve gegevens en proefdocumenten.</label>
     <button type="button" className={primary} disabled={busy||!consent||creating&&!name.trim()||!creating&&!queue.length} onClick={()=>void upload()}>{busy?'Bezig met opslaan…':creating?(queue.length?'Conceptdossier aanmaken en alle bestanden uploaden':'Conceptdossier aanmaken'):'Alle geselecteerde bestanden uploaden'}</button>
    </div>
@@ -140,4 +163,5 @@ export default function PortalOnboarding({call,onEditing}:{call:Call;onEditing?:
   </>}
  </div>;
 }
+
 
