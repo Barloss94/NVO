@@ -1,19 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onboardingOperation,onboardingJob} from '../edge/demo-onboarding.mjs';
+import {onboardingOperation,onboardingJob,onboardingEnvironment} from '../edge/demo-onboarding.mjs';
 import {boundedBytes,validFile,makeHandler} from '../edge/handler.mjs';
 const uuid=()=>crypto.randomUUID();
-const user=uuid(),other=uuid(),dossier=uuid(),jobKey='a'.repeat(64),now='2026-12-31T02:00:00Z';
-const env={NVO_PORTAL_ONBOARDING_TEST:'true',NVO_PORTAL_SCAN_MODE:'scanner',NVO_PORTAL_ONBOARDING_JOB_SECRET:jobKey};
+const user=uuid(),other=uuid(),dossier=uuid(),now='2026-12-31T02:00:00Z';
+const env={NVO_PORTAL_ONBOARDING_TEST:'true',NVO_PORTAL_SCAN_MODE:'scanner'};
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
 const payload=(s='NVO oefenbestand')=>new TextEncoder().encode(s);
 function setup(){
  const docs=new Map([[dossier,{id:dossier,user_id:user,name:'Oefenmedewerker',role:'verkeersregelaar',created_at:now}]]),files=new Map(),storage=new Map(),calls=[];
+ const tickets=new Set();
  let failStorage=false,scanResult='clean',stale=false;
  const db=async(path,opts={})=>{
   calls.push(path);
   const a=opts.body?JSON.parse(opts.body):{};
   if(path==='rpc/nvo_cms_rate')return true;
+  if(path==='rpc/nvo_onboarding_is_enabled')return true;
+  if(path==='rpc/nvo_onboarding_consume_ticket')return tickets.delete(a.p_hash);
   if(path==='rpc/nvo_onboarding_create'){
    const previous=docs.get(a.p_id);
    if(previous)return previous.user_id===a.p_user&&previous.name===a.p_name&&previous.role===a.p_role?[previous]:[];
@@ -69,9 +72,10 @@ function setup(){
  };
  const op=async(operation,req,extra={})=>onboardingOperation({env,identity:{role:'admin'},user,operation,req,db,store,boundedBytes,validFile,hash,...extra});
  const upload=(id=uuid(),bytes=payload(),name='test.txt',extra={})=>op('onboarding-upload',new Request('https://x.invalid/onboarding-upload?'+new URLSearchParams({dossier,id,name,category:'contract',fictional:'yes'}),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes}),extra);
- const job=(key=jobKey)=>onboardingJob({env,req:new Request('https://x.invalid/onboarding-scan-job',{method:'POST',headers:{'x-nvo-onboarding-job':key}}),db,store,boundedBytes,hash,scanBytes:async()=>{calls.push('scan');return scanResult;}});
+ const issue=async()=>{const key=uuid().replaceAll('-','')+uuid().replaceAll('-','');tickets.add(await hash(payload(key)));return key;};
+ const job=async(key)=>{key=key??await issue();return onboardingJob({env,req:new Request('https://x.invalid/onboarding-scan-job',{method:'POST',headers:{'x-nvo-onboarding-job':key}}),db,store,boundedBytes,hash,scanBytes:async()=>{calls.push('scan');return scanResult;}});};
  const jsonReq=input=>new Request('https://x.invalid/op',{method:'POST',body:JSON.stringify(input)});
- return {docs,files,storage,calls,op,upload,job,jsonReq,fail:()=>{failStorage=true;},recover:()=>{failStorage=false;},setScan:s=>{scanResult=s;},stale:()=>{stale=true;}};
+ return {docs,files,storage,calls,op,upload,job,issue,jsonReq,fail:()=>{failStorage=true;},recover:()=>{failStorage=false;},setScan:s=>{scanResult=s;},stale:()=>{stale=true;}};
 }
 test('feature is closed by default, non-admin and foreign dossier cannot persist bytes',async()=>{
  const s=setup();
@@ -146,4 +150,18 @@ test('a stale scan completion is refused',async()=>{
  const s=setup(),id=uuid();await s.upload(id);s.stale();
  assert.equal((await s.job()).status,409);
  assert.equal(s.files.get(id).scan_status,'scanning');
+});
+
+test('database flag fails closed and environment disable wins',async()=>{
+ const base={NVO_PORTAL_SCAN_MODE:'scanner'};
+ assert.equal((await onboardingEnvironment(base,async()=>true)).NVO_PORTAL_ONBOARDING_TEST,'true');
+ assert.equal((await onboardingEnvironment(base,async()=>{throw Error('offline')})).NVO_PORTAL_ONBOARDING_TEST,'false');
+ assert.equal((await onboardingEnvironment({...base,NVO_PORTAL_ONBOARDING_TEST:'false'},async()=>{throw Error('must not fetch')})).NVO_PORTAL_ONBOARDING_TEST,'false');
+});
+test('job ticket is single use and an unissued valid-format ticket cannot scan',async()=>{
+ const s=setup();await s.upload();await s.upload(uuid(),payload('file 2'),'b.txt');
+ assert.equal((await s.job('a'.repeat(64))).status,403);
+ const t=await s.issue();assert.equal((await s.job(t)).status,200);
+ assert.equal((await s.job(t)).status,403);
+ assert.equal(s.calls.filter(c=>c==='scan').length,1);
 });

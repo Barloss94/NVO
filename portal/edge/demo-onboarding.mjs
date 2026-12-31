@@ -13,9 +13,14 @@ const presentDossier=d=>({id:d.id,name:d.name,role:d.role,created_at:d.created_a
 const rpc=(db,operation,payload)=>db('rpc/nvo_onboarding_'+operation,{method:'POST',body:JSON.stringify(payload)});
 const first=rows=>Array.isArray(rows)?rows[0]:null;
 const validKey=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
-function equal(a,b){if(!validKey(a)||!validKey(b))return false;let diff=0;for(let i=0;i<64;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 export function onboardingEnabled(env){
  return env.NVO_PORTAL_ONBOARDING_TEST==='true'&&env.NVO_CMS_ENABLED!=='true'&&env.NVO_CMS_TEST_DISABLED!=='true'&&env.NVO_PORTAL_DEMO_DISABLED!=='true';
+}
+// DB-controlled activation, fail closed. Explicit environment disable always wins.
+export async function onboardingEnvironment(env,db){
+ if(env.NVO_PORTAL_ONBOARDING_TEST==='false'||env.NVO_CMS_ENABLED==='true'||env.NVO_CMS_TEST_DISABLED==='true'||env.NVO_PORTAL_DEMO_DISABLED==='true')return {...env,NVO_PORTAL_ONBOARDING_TEST:'false'};
+ try{return {...env,NVO_PORTAL_ONBOARDING_TEST:(await db('rpc/nvo_onboarding_is_enabled',{method:'POST',body:'{}'}))===true?'true':'false'};}
+ catch{return {...env,NVO_PORTAL_ONBOARDING_TEST:'false'};}
 }
 export const onboardingOperations=['onboarding-list','onboarding-create','onboarding-upload','onboarding-review','onboarding-retry'];
 const pathFor=(user,id)=>user+'/onboarding/'+id;
@@ -29,7 +34,7 @@ export async function onboardingOperation({env,identity,user,operation,req,db,st
     db(projectTable+'?user_id=eq.'+user+'&select=id,name,role,created_at&order=created_at.desc&limit=10'),
     db(fileTable+'?user_id=eq.'+user+'&select='+fieldList+'&order=created_at.asc&limit=200')
    ]);
-   return result(200,{dossiers:dossiers.map(presentDossier),files:files.map(presentFile),scannerConfigured:env.NVO_PORTAL_SCAN_MODE==='scanner'&&validKey(env.NVO_PORTAL_ONBOARDING_JOB_SECRET)});
+   return result(200,{dossiers:dossiers.map(presentDossier),files:files.map(presentFile),scannerConfigured:env.NVO_PORTAL_SCAN_MODE==='scanner'});
   }
   if(operation==='onboarding-create'||operation==='onboarding-review'||operation==='onboarding-retry'){
    let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,4096)));}catch{return fail(400,'Ongeldige aanvraag.');}
@@ -95,8 +100,11 @@ export async function onboardingOperation({env,identity,user,operation,req,db,st
 // The worker never returns document data, secret values or hashes to callers.
 export async function onboardingJob({env,req,db,store,boundedBytes,hash,scanBytes}){
  if(!onboardingEnabled(env)||env.NVO_PORTAL_SCAN_MODE!=='scanner')return fail(503,'Scanwachtrij niet actief.');
- if(req.method!=='POST'||!equal(req.headers.get('x-nvo-onboarding-job'),env.NVO_PORTAL_ONBOARDING_JOB_SECRET))return fail(403,'Niet toegestaan.');
+ const ticket=req.headers.get('x-nvo-onboarding-job');
+ if(req.method!=='POST'||!validKey(ticket))return fail(403,'Niet toegestaan.');
  try{
+  const ticketHash=await hash(new TextEncoder().encode(ticket));
+  if(await rpc(db,'consume_ticket',{p_hash:ticketHash})!==true)return fail(403,'Niet toegestaan.');
   const lease=crypto.randomUUID();
   const f=first(await rpc(db,'claim',{p_lease:lease}));
   if(!f)return result(200,{processed:false});

@@ -1,4 +1,4 @@
-import {onboardingEnabled,onboardingOperations,onboardingOperation,onboardingJob} from './demo-onboarding.mjs';
+import {onboardingEnvironment,onboardingEnabled,onboardingOperations,onboardingOperation,onboardingJob} from './demo-onboarding.mjs';
 import {organizationEnabled,fetchOrganizationContext,organizationActions} from './demo-organization.mjs';
 import {securityEnabled} from './demo-profile-details.mjs';
 import {profileEnabled,profileOperations,profileOperation} from './demo-profile.mjs';
@@ -69,7 +69,8 @@ export function makeHandler(env,fetcher=fetch,push){
  return async req=>{
   const operationPath=new URL(req.url).pathname.split('/').at(-1);
   if(operationPath==='onboarding-scan-job'){
-   const r=await onboardingJob({env,req,db,store,boundedBytes,hash,scanBytes:(e,b,d)=>scanBytes(e,b,d,fetcher)});return json(r.status,r.body);
+   const jobEnv=env.NVO_PORTAL_SCAN_MODE==='scanner'&&req.method==='POST'&&/^[a-f0-9]{64}$/.test(req.headers.get('x-nvo-onboarding-job')||'')?await onboardingEnvironment(env,db):env;
+   const r=await onboardingJob({env:jobEnv,req,db,store,boundedBytes,hash,scanBytes:(e,b,d)=>scanBytes(e,b,d,fetcher)});return json(r.status,r.body);
   }
   if(operationPath==='reminder-job'){
    if(req.method!=='POST'||!demoIdentitiesEnabled(env))return json(403,{error:'Niet toegestaan.'});
@@ -153,13 +154,14 @@ export function makeHandler(env,fetcher=fetch,push){
     return json(200,{sessions:rows.map(r=>({id:r.id,createdAt:r.created_at,expiresAt:r.expires_at,current:r.id===identity.sessionId}))});
    }
    if(onboardingOperations.includes(operation)){
-    const r=await onboardingOperation({env,identity,user,operation,req,db,store,boundedBytes,validFile,hash});return json(r.status,r.body);
+    const onboardingEnv=identity?.role==='admin'?await onboardingEnvironment(env,db):env;
+    const r=await onboardingOperation({env:onboardingEnv,identity,user,operation,req,db,store,boundedBytes,validFile,hash});return json(r.status,r.body);
    }
    if(profileOperations.includes(operation)){
     if(!scoped||!profileEnabled(env))return json(404,{error:'Profiel niet beschikbaar.'});
     let input;
     if(!['profile','organization-view'].includes(operation)){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,operation==='personal-photo-save'?48000:32000)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
-    const result=await profileOperation({db,env,user,identity,operation,input,now});return json(result.status,identity?.role==='admin'&&onboardingEnabled(env)&&['organization-view','organization-change'].includes(operation)?{...result,onboardingEnabled:true}:result);
+    const result=await profileOperation({db,env,user,identity,operation,input,now});return json(result.status,identity?.role==='admin'&&['organization-view','organization-change'].includes(operation)&&onboardingEnabled(await onboardingEnvironment(env,db))?{...result,onboardingEnabled:true}:result);
    }
    if(operation==='dashboard'||operation==='dashboard-save'){
     if(!scoped||!dashboardEnabled(env))return json(404,{error:'Dashboard niet beschikbaar.'});

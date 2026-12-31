@@ -32,19 +32,21 @@ bestand inhoudelijk juist, veilig in iedere context of formeel goedgekeurd is.
    Verifieer de bestaande demo-identiteiten en werkende HTTPS-scanner.
 2. Pas `portal/db/demo-onboarding.sql` alleen toe na inspectie en back-up.
    Test RLS, RPC-rechten, gelijktijdige claims en leaseverval.
-3. Bouw en deploy de Edge-kandidaat met bestaande demo-instellingen en
-   `NVO_PORTAL_ONBOARDING_TEST=false`. Behoud het bestaande scanner-token.
-   Gebruik het bestaande code-only package-script. De nieuwe HTTPS-werktaak is
-   niet bedoeld voor de browser en gebruikt een aparte willekeurige 64-hex geheime
-   waarde (`NVO_PORTAL_ONBOARDING_JOB_SECRET`). Sla die via geautoriseerde
-   secret-instellingen op; nooit in GitHub, frontend, screenshots of logs.
-4. Configureer dezelfde werktaakgeheimwaarde in Vault als
-   `nvo_onboarding_job_secret` en de volledige URL van de Edge-operatie
-   `onboarding-scan-job` als `nvo_onboarding_job_url`. Verifieer toegang
-   tot Vault, pg_cron en pg_net; pas vervolgens `portal/db/demo-onboarding-cron.sql`
-   toe. Controleer of de scheduler draait en geen geheimen logt.
-5. Activeer de vlag uitsluitend in het proefportaal; publiceer de bijpassende
-   frontend in een proefomgeving. Na controle kan de vlag weer uitgeschakeld worden.
+3. Pas `portal/db/demo-onboarding-worker-auth.sql` toe. De databasevlag staat
+   standaard uit. De scheduler geeft alleen voor werkelijk wachtend werk een
+   willekeurig ticket voor maximaal 60 seconden uit. Alleen de hash wordt bewaard;
+   de Edge-taak verbruikt het ticket eenmaal via een service-role-RPC.
+   Er is geen vaste geheime waarde in de HTTP-wachtrij of frontend, en geen
+   afzonderlijke Edge-secret nodig. Onbevoegde rollen kunnen geen tickets uitgeven
+   of gebruiken. De aparte externe scanner gebruikt ongewijzigd zijn bestaande token.
+4. Bouw en deploy de Edge-kandidaat met bestaande demo-instellingen terwijl
+   de databasevlag uit staat. Gebruik het bestaande code-only package-script.
+   Configureer de cron-taak uit `portal/db/demo-onboarding-cron.sql` met de
+   exacte project-URL. Verifieer toegangsrechten, pg_cron, pg_net, uitgifte,
+   verval en eenmalig gebruik. De databasevlag uit of een expliciete
+   `NVO_PORTAL_ONBOARDING_TEST=false` sluit de functie.
+5. Activeer de databasevlag uitsluitend in het proefportaal; publiceer de bijpassende
+   frontend. Na controle kan de vlag weer uitgeschakeld worden.
 6. Test de onderstaande scenario's daadwerkelijk met fictieve bestanden.
 
 ## Acceptatie vóór verdere uitrol
@@ -68,7 +70,7 @@ bestand inhoudelijk juist, veilig in iedere context of formeel goedgekeurd is.
 
 ## Terugval en productiegrenzen
 
-Schakel eerst `NVO_PORTAL_ONBOARDING_TEST=false` en de cron-taak uit; bewaar
+Schakel eerst de databasevlag en de cron-taak uit (eventueel ook `NVO_PORTAL_ONBOARDING_TEST=false`); bewaar
 quarantaine en statusrecords voor onderzoek. Verwijder geen bestaande gegevens
 automatisch. Voeg vóór gebruik met echte gegevens onder meer bewaartermijnen,
 verwijdering/opruiming van quarantaine, echte documentrechten, een gecontroleerde
