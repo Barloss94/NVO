@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {onboardingOperation,onboardingJob,onboardingEnvironment} from '../edge/demo-onboarding.mjs';
-import {boundedBytes,validFile,makeHandler} from '../edge/handler.mjs';
+import {boundedBytes,validFile,makeHandler,scanStoredObject} from '../edge/handler.mjs';
 const uuid=()=>crypto.randomUUID();
 const user=uuid(),other=uuid(),dossier=uuid(),now='2026-12-31T02:00:00Z';
 const env={NVO_PORTAL_ONBOARDING_TEST:'true',NVO_PORTAL_SCAN_MODE:'scanner'};
@@ -71,9 +71,13 @@ function setup(){
   return storage.has(path)?new Response(storage.get(path)):new Response(null,{status:404});
  };
  const op=async(operation,req,extra={})=>onboardingOperation({env,identity:{role:'admin'},user,operation,req,db,store,boundedBytes,validFile,hash,...extra});
- const upload=(id=uuid(),bytes=payload(),name='test.txt',extra={})=>op('onboarding-upload',new Request('https://x.invalid/onboarding-upload?'+new URLSearchParams({dossier,id,name,category:'contract',fictional:'yes'}),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes}),extra);
+ const upload=(id=uuid(),bytes=payload(),name='test.txt',extra={},category='contract')=>op('onboarding-upload',new Request('https://x.invalid/onboarding-upload?'+new URLSearchParams({dossier,id,name,category,fictional:'yes'}),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes}),extra);
  const issue=async()=>{const key=uuid().replaceAll('-','')+uuid().replaceAll('-','');tickets.add(await hash(payload(key)));return key;};
- const job=async(key)=>{key=key??await issue();return onboardingJob({env,req:new Request('https://x.invalid/onboarding-scan-job',{method:'POST',headers:{'x-nvo-onboarding-job':key}}),db,store,boundedBytes,hash,scanBytes:async()=>{calls.push('scan');return scanResult;}});};
+ const job=async(key)=>{key=key??await issue();return onboardingJob({env,req:new Request('https://x.invalid/onboarding-scan-job',{method:'POST',headers:{'x-nvo-onboarding-job':key}}),db,store,hash,scanStoredObject:(e,o,n,d)=>scanStoredObject({...e,NVO_PORTAL_SCANNER_URL:'https://scanner.invalid/scan',NVO_PORTAL_SCANNER_TOKEN:'x'.repeat(64)},o,n,d,async(_url,opts)=>{
+  const raw=await new Response(opts.body).arrayBuffer();
+  if(raw.byteLength!==Number(opts.headers['Content-Length'])||await hash(raw)!==opts.headers['X-NVO-SHA256'])return new Response('{}',{status:400});
+  calls.push('scan');return new Response(JSON.stringify({status:scanResult,sha256:d}),{status:200});
+ })});};
  const jsonReq=input=>new Request('https://x.invalid/op',{method:'POST',body:JSON.stringify(input)});
  return {docs,files,storage,calls,op,upload,job,issue,jsonReq,fail:()=>{failStorage=true;},recover:()=>{failStorage=false;},setScan:s=>{scanResult=s;},stale:()=>{stale=true;}};
 }
@@ -164,4 +168,25 @@ test('job ticket is single use and an unissued valid-format ticket cannot scan',
  const t=await s.issue();assert.equal((await s.job(t)).status,200);
  assert.equal((await s.job(t)).status,403);
  assert.equal(s.calls.filter(c=>c==='scan').length,1);
+});
+
+
+test('document categories and pass sides are stored unchanged; retries cannot switch side',async()=>{
+ const s=setup();
+ const categories=['aanstelpas_voor','aanstelpas_achter','aanstelpas_beide','rijbewijs_voor','rijbewijs_achter','rijbewijs_beide','vca_certificaat','brl_kwalificatie','contract','aanstelpas','rijbewijs','certificaat','opleiding','overig'];
+ for(const category of categories){
+  const id=uuid(),b=payload('fictional '+category),name='oefen.txt';
+  const r=await s.upload(id,b,name,{},category);
+  assert.equal(r.status,201,category);assert.equal(r.body.file.category,category);
+  assert.equal(s.files.get(id).category,category);
+  const retry=await s.upload(id,b,name,{},category);
+  assert.equal(retry.status,200);
+  const changed=await s.upload(id,b,name,{},category==='aanstelpas_voor'?'aanstelpas_achter':'aanstelpas_voor');
+  assert.equal(changed.status,409);
+ }
+ const before=s.storage.size;
+ assert.equal((await s.upload(uuid(),payload(),'oefen.txt',{},'unknown_category')).status,400);
+ assert.equal(s.storage.size,before);
+ const result=await s.op('onboarding-list',s.jsonReq({}));
+ assert.deepEqual(result.body.files.map(f=>f.category),categories);
 });
