@@ -1,12 +1,13 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,Plus,Search} from 'lucide-react';
 import {EditorFrame} from './PlanningWorkspace';
+import PortalOnboarding from './PortalOnboarding';
 import MaterialRegister,{type CatalogArticle} from './MaterialRegister';
 import type {DemoIdentity} from './DemoIdentitySwitcher';
 type Kind='document'|'certificate'|'task'|'material'|'expense'|'absence'|'training';
 type Revision={number:number;title:string;text:string;confirmation:'none'|'read'|'sign';at:string;actor:string};
 type Entry={id:string;kind:Kind;title:string;status:string;person?:string;category?:string;scope?:{type:string;id:string};revisions?:Revision[];publishedVersion?:number|null;confirmations?:{actor:string;number:number;mode:string;at:string;name?:string}[];history:{actor:string;action:string;at:string;number?:number}[];start?:string;end?:string;due?:string;date?:string;note?:string;decisionNote?:string;quantity?:number;size?:string;catalogId?:string;characteristic?:string;createdAt?:string;cents?:number};
-type View={version:number;actions?:Record<string,number>;asOf:string;manager:boolean;planner:boolean;employee:string|null;roster:{id:string;name:string}[];scopes:null|{projects:{id:string;name:string}[];shifts:{id:string;name:string}[];posts:{id:string;name:string}[]};records:Entry[];materialCatalog?:CatalogArticle[]};
+type View={onboardingEnabled?:boolean;version:number;actions?:Record<string,number>;asOf:string;manager:boolean;planner:boolean;employee:string|null;roster:{id:string;name:string}[];scopes:null|{projects:{id:string;name:string}[];shifts:{id:string;name:string}[];posts:{id:string;name:string}[]};records:Entry[];materialCatalog?:CatalogArticle[]};
 const kinds:Record<Kind,string>={document:'Documenten en kennisbank',certificate:'Certificaten',task:'Taken',material:'Materialen en kleding',expense:'Declaraties',absence:'Afwezigheid',training:'Opleidingen'};
 const categories={personnel:'Personeelsdossier',contract:'Contract',payroll:'Loonstrook',certificate:'Certificaatdocument',knowledge:'Kennisbank',announcement:'Mededeling',instruction:'Werkinstructie',other:'Overig'};
 const statuses:Record<string,string>={draft:'Concept',published:'Gepubliceerd',archived:'Gearchiveerd',active:'Geldig registeritem',revoked:'Ingetrokken',open:'Open',completed:'Afgerond',issued:'Uitgegeven',received:'Ontvangen','return-requested':'Retour aangevraagd',returned:'Retour ontvangen',pending:'Ter beoordeling',approved:'Goedgekeurd',rejected:'Afgewezen',withdrawn:'Ingetrokken',reported:'Gemeld',closed:'Afgesloten',planned:'Gepland',acknowledged:'Bevestigd',cancelled:'Geannuleerd'};
@@ -20,7 +21,7 @@ function ConfirmField({value='none'}:{value?:string}){return <label>Bevestiging<
 function DocumentFields({revision}:{revision?:Revision}){return <><label>Titel<input name="title" className={field} required maxLength={120} defaultValue={revision?.title}/></label><label>Documenttekst<textarea name="text" className={field} rows={7} maxLength={6000} required defaultValue={revision?.text}/></label><ConfirmField value={revision?.confirmation}/></>;}
 export default function OrganizationHub({call,identity,initialTab='document',onActions}:{call:(path:string,opts?:RequestInit)=>Promise<any>;identity:DemoIdentity;initialTab?:string;onActions?:(actions:Record<string,number>)=>void}){
  const [view,setView]=useState<View|null>(null),[tab,setTab]=useState<Kind>(initialTab in kinds?initialTab as Kind:'document'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[create,setCreate]=useState(false),[scope,setScope]=useState('person'),[filter,setFilter]=useState(''),[search,setSearch]=useState(''),[category,setCategory]=useState(''),[edit,setEdit]=useState(''),[selected,setSelected]=useState(''),[status,setStatus]=useState(''),[activeAction,setAction]=useState<{id:string;action:string}|null>(null);
- const [materialEditing,setMaterialEditing]=useState(false);
+ const [materialEditing,setMaterialEditing]=useState(false),[showOnboarding,setShowOnboarding]=useState(false),[onboardingEditing,setOnboardingEditing]=useState(false);
  const refresh=async()=>{setBusy(true);setError('');try{const next=await call('organization-view');setView(next);onActions?.(next.actions??{});}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
  useEffect(()=>{void refresh();},[]);
  const change=async(action:string,record:Record<string,unknown>)=>{if(!view||busy)return false;setBusy(true);setError('');setNotice('');try{const next=await call('organization-change',{headers:{'Content-Type':'application/json'},body:JSON.stringify({version:view.version,action,record})});setView(next);onActions?.(next.actions??{});setNotice('Wijziging opgeslagen.');setEdit('');setAction(null);return true;}catch(e){setError((e as Error).message);return false;}finally{setBusy(false);}};
@@ -47,7 +48,8 @@ export default function OrganizationHub({call,identity,initialTab='document',onA
  };
  return <section className="nvo-card grid gap-4" aria-label="Organisatie en personeelszaken">
  <p className="text-sm">Testomgeving – uitsluitend fictieve gegevens. Documenttekst en ondertekening zijn proefregistraties; geen uitbetaling of medische gegevens.</p>
- <nav className="planning-tabs portal-subtabs" aria-label="Organisatieonderdelen">{allowed.map(k=><button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>{if((create||edit||activeAction||materialEditing)&&!window.confirm('Niet-opgeslagen wijzigingen verlaten?'))return;setTab(k);setMaterialEditing(false);setCreate(false);setEdit('');setSelected('');setFilter('');setSearch('');setCategory('');setStatus('');setScope('person');setAction(null);}}>{kinds[k]}</button>)}</nav>
+ <nav className="planning-tabs portal-subtabs" aria-label="Organisatieonderdelen">{allowed.map(k=><button key={k} aria-pressed={!showOnboarding&&tab===k} disabled={busy} onClick={()=>{if((create||edit||activeAction||materialEditing||onboardingEditing)&&!window.confirm('Niet-opgeslagen wijzigingen verlaten?'))return;setShowOnboarding(false);setOnboardingEditing(false);setTab(k);setMaterialEditing(false);setCreate(false);setEdit('');setSelected('');setFilter('');setSearch('');setCategory('');setStatus('');setScope('person');setAction(null);}}>{kinds[k]}</button>)}{view.manager&&view.onboardingEnabled&&<button type="button" aria-pressed={showOnboarding} disabled={busy} onClick={()=>{if((create||edit||activeAction||materialEditing)&&!window.confirm('Niet-opgeslagen wijzigingen verlaten?'))return;setCreate(false);setEdit('');setSelected('');setAction(null);setMaterialEditing(false);setShowOnboarding(true);}}>Medewerkers aanmaken</button>}</nav>
+ {showOnboarding&&view.manager&&view.onboardingEnabled?<PortalOnboarding call={call} onEditing={setOnboardingEditing}/>:<>
  <div className="portal-section-heading"><div><h3 className="text-xl">{kinds[tab]}</h3>{tab!=='material'&&!create&&!detail&&<p className="portal-muted text-sm">{records.length} {records.length===1?'onderdeel':'onderdelen'}</p>}</div><div className="flex gap-2 flex-wrap">{tab!=='material'&&!create&&!detail&&canCreate&&<button className={primary} onClick={()=>{setScope('person');setCreate(true);}}><Plus size={17}/> Nieuw toevoegen</button>}<button className={btn} disabled={busy} onClick={()=>void refresh()}>Vernieuwen</button></div></div>
  {error&&<p role="alert" className="font-semibold">{error}</p>}<p role="status">{busy?'Bezig…':notice}</p>
  {tab==='material'?<MaterialRegister manager={view.manager} catalog={view.materialCatalog??[]} records={allRecords} roster={view.roster} busy={busy} change={change} onEditing={setMaterialEditing}/>:<>
@@ -88,5 +90,7 @@ export default function OrganizationHub({call,identity,initialTab='document',onA
  {!!r.history.length&&<details><summary>Historie</summary>{r.history.map((h,n)=><p key={n}>{fmt(h.at)} · {actions[h.action]??h.action}{h.number?' · versie '+h.number:''}</p>)}</details>}
  </article>;})}
  </>}
+ </>}
  </section>;
 }
+

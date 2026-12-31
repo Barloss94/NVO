@@ -1,3 +1,4 @@
+import {onboardingEnvironment,onboardingEnabled,onboardingOperations,onboardingOperation,onboardingJob} from './demo-onboarding.mjs';
 import {organizationEnabled,fetchOrganizationContext,organizationActions} from './demo-organization.mjs';
 import {securityEnabled} from './demo-profile-details.mjs';
 import {profileEnabled,profileOperations,profileOperation} from './demo-profile.mjs';
@@ -63,10 +64,14 @@ export function makeHandler(env,fetcher=fetch,push){
   if(!r.ok)throw Error('Database niet beschikbaar');return r.status===204?null:await r.json().catch(()=>null);
  };
  const pathFor=(user,id)=>user+'/'+id;
- const store=(path,options={})=>fetcher(api+'/storage/v1/object/'+bucket+'/'+path,{...options,headers:{...auth,...options.headers},redirect:'error',signal:AbortSignal.timeout(40000)});
+ const store=(path,options={})=>fetcher(api+'/storage/v1/object/'+(options.method==='GET'?'authenticated/':'')+bucket+'/'+path,{...options,headers:{...auth,...options.headers},redirect:'error',signal:AbortSignal.timeout(40000)});
  const pushService=makeDemoPush(env,db,push);
  return async req=>{
   const operationPath=new URL(req.url).pathname.split('/').at(-1);
+  if(operationPath==='onboarding-scan-job'){
+   const jobEnv=env.NVO_PORTAL_SCAN_MODE==='scanner'&&req.method==='POST'&&/^[a-f0-9]{64}$/.test(req.headers.get('x-nvo-onboarding-job')||'')?await onboardingEnvironment(env,db):env;
+   const r=await onboardingJob({env:jobEnv,req,db,store,boundedBytes,hash,scanBytes:(e,b,d)=>scanBytes(e,b,d,fetcher)});return json(r.status,r.body);
+  }
   if(operationPath==='reminder-job'){
    if(req.method!=='POST'||!demoIdentitiesEnabled(env))return json(403,{error:'Niet toegestaan.'});
    try{const result=await pushService.job(req.headers.get('x-nvo-reminder-job'));return json(result.status,result);}catch{return json(503,{error:'Herinneringstaak niet beschikbaar.'});}
@@ -87,7 +92,7 @@ export function makeHandler(env,fetcher=fetch,push){
    const members=await db('nvo_cms_members?user_id=eq.'+user+'&select=user_id');
    if(members.length)return json(403,{error:'Geen toegang tot proefportaal.'});
    // A visible inbox poll is passive: it must neither renew the parent session nor take a write lock.
-   if(!['notifications','profile','organization-view','identity-sessions'].includes(operationPath)){
+   if(!['notifications','profile','organization-view','identity-sessions','onboarding-list'].includes(operationPath)){
     const [active]=await db(query,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({last_seen:now.toISOString()})});
     if(!active)return json(401,{error:'Log opnieuw in.'});
    }
@@ -148,11 +153,15 @@ export function makeHandler(env,fetcher=fetch,push){
     const rows=await db(scope+'&select=id,created_at,expires_at&order=created_at.desc');
     return json(200,{sessions:rows.map(r=>({id:r.id,createdAt:r.created_at,expiresAt:r.expires_at,current:r.id===identity.sessionId}))});
    }
+   if(onboardingOperations.includes(operation)){
+    const onboardingEnv=identity?.role==='admin'?await onboardingEnvironment(env,db):env;
+    const r=await onboardingOperation({env:onboardingEnv,identity,user,operation,req,db,store,boundedBytes,validFile,hash});return json(r.status,r.body);
+   }
    if(profileOperations.includes(operation)){
     if(!scoped||!profileEnabled(env))return json(404,{error:'Profiel niet beschikbaar.'});
     let input;
     if(!['profile','organization-view'].includes(operation)){try{input=JSON.parse(new TextDecoder().decode(await boundedBytes(req,operation==='personal-photo-save'?48000:32000)));}catch{return json(400,{error:'Ongeldige aanvraag.'});}}
-    const result=await profileOperation({db,env,user,identity,operation,input,now});return json(result.status,result);
+    const result=await profileOperation({db,env,user,identity,operation,input,now});return json(result.status,identity?.role==='admin'&&['organization-view','organization-change'].includes(operation)&&onboardingEnabled(await onboardingEnvironment(env,db))?{...result,onboardingEnabled:true}:result);
    }
    if(operation==='dashboard'||operation==='dashboard-save'){
     if(!scoped||!dashboardEnabled(env))return json(404,{error:'Dashboard niet beschikbaar.'});
