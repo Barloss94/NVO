@@ -31,7 +31,7 @@ jobs:
           for i in {1..30}; do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
           export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a npx playwright test tests/forms.spec.mjs tests/details.spec.mjs tests/accessibility-interaction.spec.mjs tests/browser-compat.spec.mjs --browser=${{ matrix.browser }} --workers=1 --reporter=list --trace=retain-on-failure
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: browser-${{ matrix.browser }}

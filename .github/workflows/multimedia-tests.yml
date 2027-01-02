@@ -24,7 +24,7 @@ jobs:
           npm run preview -- --host 127.0.0.1 > /tmp/nvo-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4321/ >/dev/null && break; sleep 1; done
           npx playwright test tests/multimedia.spec.mjs --reporter=list
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: multimedia-test-results
